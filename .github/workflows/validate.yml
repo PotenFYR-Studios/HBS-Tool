@@ -14,12 +14,11 @@ concurrency:
   cancel-in-progress: true
 
 # Job graph:
-#   changes   -> path filter (skip heavy jobs for README/docs-only edits)
+#   changes   -> path filter (skip heavy jobs for README-only edits)
 #   checks    -> rustfmt + clippy (informational, non-blocking)
 #   windows   -> extractor build + tests + sealed smoke scan (2022, 2025)
 #   linux     -> extractor build + tests inside real distro containers
 #   dashboard -> bun test + tsc + vite build
-#   docs      -> docs site build (vite + prerender)
 #   summary   -> single green/red gate (make THIS the required check)
 jobs:
   changes:
@@ -29,7 +28,6 @@ jobs:
     outputs:
       extractor: ${{ steps.filter.outputs.extractor }}
       dashboard: ${{ steps.filter.outputs.dashboard }}
-      docs: ${{ steps.filter.outputs.docs }}
       desktop: ${{ steps.filter.outputs.desktop }}
       workflows: ${{ steps.filter.outputs.workflows }}
     steps:
@@ -43,8 +41,6 @@ jobs:
               - 'fixtures/**'
             dashboard:
               - 'dashboard/**'
-            docs:
-              - 'docs/**'
             desktop:
               - 'desktop/**'
               - 'scripts/install-desktop.*'
@@ -248,29 +244,9 @@ jobs:
             bash -n "$f" && echo "ok: $f"
           done
 
-  docs:
-    name: docs build
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    needs: changes
-    if: >-
-      needs.changes.outputs.docs == 'true' ||
-      needs.changes.outputs.workflows == 'true' ||
-      github.event_name != 'pull_request'
-    defaults:
-      run:
-        working-directory: docs
-    steps:
-      - uses: actions/checkout@v7
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: latest
-      - run: bun install --frozen-lockfile
-      - run: bun run build
-
   summary:
     name: CI summary
-    needs: [checks, windows, linux, dashboard, desktop, docs]
+    needs: [checks, windows, linux, dashboard, desktop]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -282,11 +258,9 @@ jobs:
           echo "linux:         ${{ needs.linux.result }}"
           echo "dashboard:     ${{ needs.dashboard.result }}"
           echo "desktop:       ${{ needs.desktop.result }}"
-          echo "docs:          ${{ needs.docs.result }}"
           failed=0
           for r in "${{ needs.windows.result }}" "${{ needs.linux.result }}" \
-                   "${{ needs.dashboard.result }}" "${{ needs.desktop.result }}" \
-                   "${{ needs.docs.result }}"; do
+                   "${{ needs.dashboard.result }}" "${{ needs.desktop.result }}"; do
             [ "$r" = "failure" ] && failed=1
           done
           if [ "$failed" -ne 0 ]; then

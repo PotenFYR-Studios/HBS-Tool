@@ -9,7 +9,6 @@ Thanks for your interest in contributing! This file covers everything you need t
 | Extractor | Rust (stable), single static binary, zero runtime dependencies |
 | Dashboard | Bun + Hono backend, Vite + React SPA, SQLite |
 | Platforms | Linux (musl, amd64/arm64) and Windows (amd64, arm64/armv7 stretch) |
-| Docs site | `docs/` - Vite + React + TypeScript, built with Bun, deployed to GitHub Pages |
 
 The two sides share two exact byte formats (the `.hbs` sealed-report envelope and
 the binary keyslot) implemented identically in Rust and TypeScript, with
@@ -19,7 +18,7 @@ implementations and the fixtures must change in the same PR.
 ## Prerequisites
 
 - **Rust stable** (`rustup`) - the extractor; `rust-toolchain.toml` pins the version
-- **Bun 1.1+** - the dashboard and the docs site
+- **Bun 1.1+** - the dashboard
 - Optional: `cargo-zigbuild` (cross-compilation), Docker (distro/container sweeps), Playwright browsers (E2E)
 
 ## Building
@@ -58,24 +57,14 @@ The report must start with the `HBS2` magic and be the only file written.
 
 ## Documentation
 
-The docs site lives in `docs/` (Vite + React + TypeScript, built with Bun):
-
-```bash
-cd docs
-bun install
-bun run build   # outputs to docs/dist
-```
-
-Preview the built site locally:
-
-```bash
-bun run preview
-```
+User-facing documentation lives at
+**[https://docs.potenfyr.in/repo/hbs-tool](https://docs.potenfyr.in/repo/hbs-tool)**
+(the central PotenFYR hub); this repo is not a docs source.
 
 If your change affects flags, exit codes, env vars, the report format, the
-testcase catalog, or the dashboard API, update the matching section under
-`docs/src/` **and** the README in the same PR. The docs must reflect **real**
-behavior, never aspirational behavior.
+testcase catalog, or the dashboard API, update the matching section in the
+[README](README.md) in the same PR. The README must reflect **real** behavior,
+never aspirational behavior.
 
 ## Pull Requests
 
@@ -87,7 +76,7 @@ behavior, never aspirational behavior.
 
 - [ ] `cargo test` passes for extractor changes
 - [ ] `bun test` and `bunx tsc --noEmit` pass for dashboard changes
-- [ ] Docs (`docs/`) and README updated if behavior, flags, formats, or the catalog changed
+- [ ] README updated if behavior, flags, formats, or the catalog changed
 - [ ] Both sides of any wire-format change updated (+ `fixtures/` vectors)
 - [ ] The extractor's guarantees hold: strictly read-only, single file written, no network unless `--push`
 - [ ] No secrets, keys, tokens, or real host data committed
@@ -96,7 +85,6 @@ behavior, never aspirational behavior.
 
 - **`validate.yml`**: Linux + Windows build/tests/sealed smoke scan and the dashboard suite on every push and PR
 - **`release.yml`**: after `validate` succeeds on `main` - builds the target matrix, emits `SHA256SUMS`/`manifest.json`, publishes the release
-- **`docs-pages.yml`**: builds the docs site; pushes to `main` deploy it to GitHub Pages
 
 ## Reporting Issues
 

@@ -691,8 +691,6 @@ cd dashboard && bun run ../scripts/e2e-loop.ts
   - Publishes a release tagged `v<version>` from `extractor/Cargo.toml`:
     - **new version** → creates the release with the changelog (commits since the previous tag);
     - **same version** → overwrites the assets and **appends** the new changelog to the existing notes.
-- **`.github/workflows/docs-pages.yml`** - builds `docs/` and publishes it to
-  GitHub Pages at **[https://docs.potenfyr.in/repo/hbs-tool](https://docs.potenfyr.in/repo/hbs-tool)**.
 
 ---
 
@@ -858,13 +856,12 @@ scripts/             Build + validation harnesses, and the installers:
   uninstall.ps1        standalone Windows uninstaller (Settings > Apps entry)
   hbs|hbs.ps1          control CLI: start|stop|restart|status|logs|open|app|tray|autostart|update|uninstall
   tray-windows.ps1 / tray-linux.sh / tray-macos.sh
-docs/                Documentation site (GitHub Pages, https://docs.potenfyr.in/repo/hbs-tool)
-.github/workflows/   validate.yml, release.yml (incl. desktop bundles), docs-pages.yml
+.github/workflows/   validate.yml, release.yml (incl. desktop bundles)
 ```
 
 ## Docs & links
 
-- [Documentation site](https://docs.potenfyr.in/repo/hbs-tool) (this repo's `docs/`, deployed via GitHub Pages)
+- [Documentation](https://docs.potenfyr.in/repo/hbs-tool) (central PotenFYR hub)
 - [Releases](https://github.com/PotenFYR-Studios/HBS-Tool/releases) - installers, extractor binaries, `SHA256SUMS`, `manifest.json`
 - [Issues](https://github.com/PotenFYR-Studios/HBS-Tool/issues)
 - [License](LICENSE) - Apache-2.0 with the Commons Clause · [Notice](NOTICE.md)
