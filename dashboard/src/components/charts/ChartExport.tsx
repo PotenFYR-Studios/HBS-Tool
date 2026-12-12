@@ -73,6 +73,14 @@ export function serializeChartSvg(source: SVGSVGElement, width: number, height: 
         copy.style.setProperty(property, value);
       }
     }
+    // Presentation attributes written as `var(--token)` survive cloning and
+    // mean nothing outside the page, so replace each with its computed value.
+    for (const attribute of Array.from(copy.attributes)) {
+      if (!attribute.value.includes("var(")) continue;
+      const resolved = computed.getPropertyValue(attribute.name);
+      if (resolved) copy.setAttribute(attribute.name, resolved);
+      else copy.removeAttribute(attribute.name);
+    }
   }
   return new XMLSerializer().serializeToString(clone);
 }
