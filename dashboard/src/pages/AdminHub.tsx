@@ -37,8 +37,19 @@ const TAB_META: Array<{ value: Tab; label: string; icon: LucideIcon }> = [
 ];
 
 /** Admin workspace hub. Server also enforces super_admin; this is defense in depth. */
-export function AdminHub({ role }: { role: AuthUser["role"] }) {
-  const [tab, setTab] = useState<Tab>("users");
+const SECTIONS: Tab[] = ["users", "keys", "api-tokens", "settings", "notifications", "retention", "audit", "backup"];
+
+export function AdminHub({
+  role,
+  initialSection,
+}: {
+  role: AuthUser["role"];
+  /** `?section=` from the URL, so admin deep links land on the right tab. */
+  initialSection?: string | null;
+}) {
+  const [tab, setTab] = useState<Tab>(() =>
+    initialSection && (SECTIONS as string[]).includes(initialSection) ? (initialSection as Tab) : "users",
+  );
 
   if (role !== "super_admin") {
     return (

@@ -1598,6 +1598,30 @@ export function registerReportRoutes(
     });
   });
 
+  // ---- previous scan of the same host --------------------------------------
+  // Deep links (`?scope=report&reportId=N`) and the Compare view need "the scan
+  // before this one" without the client knowing the host's history.
+  app.get("/api/reports/:id/previous", auth.requireRole(...READ_ROLES), (c) => {
+    const reportId = positiveInt(c.req.param("id"));
+    const report = reportId ? getReportRow(db, reportId) : null;
+    if (!report) return c.json({ error: "report not found", code: "NOT_FOUND" }, 404);
+    const previous = db
+      .query(
+        `SELECT id, received_at FROM reports
+         WHERE host_id = ? AND (received_at < ? OR (received_at = ? AND id < ?))
+         ORDER BY received_at DESC, id DESC LIMIT 1`,
+      )
+      .get(report.host_id, report.received_at, report.received_at, report.id) as
+      | { id: number; received_at: string }
+      | null;
+    return c.json({
+      reportId: report.id,
+      hostId: report.host_id,
+      previousReportId: previous?.id ?? null,
+      previousReceivedAt: previous?.received_at ?? null,
+    });
+  });
+
   // ---- diff ----------------------------------------------------------------
   app.get("/api/reports/:id/diff/:otherId", auth.requireRole(...READ_ROLES), (c) => {
     const parsed = parseRequestQuery(c);

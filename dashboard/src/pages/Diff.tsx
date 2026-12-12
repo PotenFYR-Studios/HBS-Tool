@@ -121,6 +121,25 @@ export function Diff({ baseReportId, targetReportId, onBack, onOpenCheck }: Diff
     setTargetInput(targetReportId ? String(targetReportId) : "");
   }, [targetReportId]);
 
+  // Deep link without `against`: compare against the previous scan of the host.
+  useEffect(() => {
+    if (targetReportId !== null || target !== null) return;
+    let alive = true;
+    api
+      .raw<{ previousReportId: number | null }>("GET", `/api/reports/${baseReportId}/previous`)
+      .then((response) => {
+        if (!alive || !response.previousReportId) return;
+        setTarget(response.previousReportId);
+        setTargetInput(String(response.previousReportId));
+      })
+      .catch(() => {
+        // No previous scan (first report for the host): the picker stays empty.
+      });
+    return () => {
+      alive = false;
+    };
+  }, [baseReportId, targetReportId, target]);
+
   useEffect(() => {
     if (target === null) {
       setData(null);

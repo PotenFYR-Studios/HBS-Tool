@@ -27,6 +27,7 @@ const AttackSurface = lazy(async () => ({ default: (await import("./pages/Attack
 const CampaignDetail = lazy(async () => ({ default: (await import("./pages/CampaignDetail")).CampaignDetail }));
 const Campaigns = lazy(async () => ({ default: (await import("./pages/Campaigns")).Campaigns }));
 const CheckDetail = lazy(async () => ({ default: (await import("./pages/CheckDetail")).CheckDetail }));
+const Diff = lazy(async () => ({ default: (await import("./pages/Diff")).Diff }));
 const Downloads = lazy(async () => ({ default: (await import("./pages/Downloads")).Downloads }));
 const Executive = lazy(async () => ({ default: (await import("./pages/Executive")).Executive }));
 const Findings = lazy(async () => ({ default: (await import("./pages/Findings")).Findings }));
@@ -77,6 +78,50 @@ export function PageFallback() {
   );
 }
 
+
+/** Route keys reachable by `?tab=`. `compare` is deep-linked, never in the nav. */
+const URL_ROUTES = new Set<string>([
+  "overview",
+  "campaigns",
+  "locations",
+  "findings",
+  "remediation",
+  "treatment",
+  "telemetry",
+  "standards",
+  "executive",
+  "admin",
+  "sla",
+  "attack",
+  "surface",
+  "compare",
+]);
+
+type UrlRoute = { route: RouteKey; section: string | null; base: number | null; target: number | null };
+
+/**
+ * Read the route out of the URL so a console URL is shareable: `?tab=admin&section=keys`,
+ * `?severity=Critical` (a filtered findings link) and `?scope=report&reportId=7`
+ * (report comparison against the previous scan of that host).
+ */
+function routeFromUrl(search: string): UrlRoute {
+  const params = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search);
+  const tab = params.get("tab");
+  const section = params.get("section");
+  const reportId = Number(params.get("reportId"));
+  const against = Number(params.get("against") ?? params.get("target"));
+  const base = Number.isSafeInteger(reportId) && reportId > 0 ? reportId : null;
+  const target = Number.isSafeInteger(against) && against > 0 ? against : null;
+
+  if (tab === "compare" || (base !== null && params.get("scope") === "report")) {
+    return { route: base !== null ? "compare" : "overview", section, base, target };
+  }
+  if (tab && URL_ROUTES.has(tab)) return { route: tab as RouteKey, section, base, target };
+  // A link carrying filters but no tab opens the explorer they filter.
+  const hasFilter = [...params.keys()].some((key) => key !== "section");
+  return { route: hasFilter ? "findings" : "overview", section, base, target };
+}
+
 type Phase = "loading" | "setup" | "login" | "ready";
 
 export function App() {
@@ -91,6 +136,25 @@ export function App() {
   const [checkId, setCheckId] = useState<string | null>(null);
   const [networkDeviceId, setNetworkDeviceId] = useState<number | null>(null);
   const [networkReportId, setNetworkReportId] = useState<number | null>(null);
+
+  const initialUrl = useMemo(() => routeFromUrl(typeof window === "undefined" ? "" : window.location.search), []);
+  const [adminSection, setAdminSection] = useState<string | null>(initialUrl.section);
+  const [compareBase, setCompareBase] = useState<number | null>(initialUrl.base);
+  const [compareTarget, setCompareTarget] = useState<number | null>(initialUrl.target);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const apply = () => {
+      const next = routeFromUrl(window.location.search);
+      setRoute(next.route);
+      setAdminSection(next.section);
+      setCompareBase(next.base);
+      setCompareTarget(next.target);
+    };
+    apply();
+    window.addEventListener("popstate", apply);
+    return () => window.removeEventListener("popstate", apply);
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -124,6 +188,11 @@ export function App() {
       setRoute(next);
       setCampaignId(null);
       resetSelection();
+      setCompareBase(null);
+      setCompareTarget(null);
+      const url =
+        next === "overview" ? window.location.pathname : `${window.location.pathname}?tab=${next}`;
+      window.history.pushState({}, "", url);
     },
     [resetSelection],
   );
@@ -264,7 +333,23 @@ export function App() {
     if (route === "surface") return <AttackSurface />;
     if (route === "telemetry") return <Telemetry />;
     if (route === "standards") return <Standards onDrilldown={drilldown} onNavigate={navigate} />;
-    if (route === "admin") return <AdminHub role={user.role} />;
+    if (route === "admin") return <AdminHub role={user.role} initialSection={adminSection} />;
+
+    if (route === "compare") {
+      if (compareBase === null) return <Overview onDrilldown={drilldown} onNavigate={navigate} />;
+      return (
+        <Diff
+          baseReportId={compareBase}
+          targetReportId={compareTarget}
+          onBack={() => navigate("overview")}
+          onOpenCheck={(checkId) => {
+            setReportId(compareBase);
+            setCheckId(checkId);
+            setRoute("campaigns");
+          }}
+        />
+      );
+    }
 
     if (route === "locations") {
       if (networkReportId !== null) {

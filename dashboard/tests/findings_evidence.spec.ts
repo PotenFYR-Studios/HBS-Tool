@@ -20,10 +20,14 @@ async function login(page: Page): Promise<void> {
   const username = process.env.HBS_E2E_USER;
   const password = process.env.HBS_E2E_PASSWORD;
   await page.goto(`${BASE_URL}/`);
-  if (username && password && (await page.getByLabel(/username/i).isVisible().catch(() => false))) {
-    await page.getByLabel(/username/i).fill(username);
-    await page.getByLabel(/password/i).fill(password);
+  // `getByLabel(/password/i)` also matches the "Show password" toggle button,
+  // which trips Playwright's strict mode; target the field itself.
+  const passwordField = page.getByLabel("Password", { exact: true });
+  if (username && password && (await passwordField.isVisible().catch(() => false))) {
+    await page.getByLabel("Username", { exact: true }).fill(username);
+    await passwordField.fill(password);
     await page.getByRole("button", { name: /sign in|log in/i }).click();
+    await passwordField.waitFor({ state: "hidden", timeout: 10_000 }).catch(() => undefined);
   }
 }
 

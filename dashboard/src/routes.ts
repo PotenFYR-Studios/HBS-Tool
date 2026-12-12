@@ -25,6 +25,8 @@ export type RouteKey =
   | "sla"
   | "attack"
   | "surface"
+  /** Deep-linked report comparison; not in the sidebar. */
+  | "compare"
   | "treatment"
   | "telemetry"
   | "standards"
