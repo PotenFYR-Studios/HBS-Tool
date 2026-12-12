@@ -117,6 +117,115 @@ impl Env for SystemEnv {
     }
 }
 
+/// Programs the *action* executor may run. Deliberately separate from
+/// `ALLOWED_PROGRAMS`: everything here changes host state, and every call site is
+/// a fixed verb in `actions.rs` (`systemctl <start|stop|restart>`, `net start`,
+/// one compiled-in PowerShell capture script, two screen grabbers).
+const ACTION_PROGRAMS: &[&str] = &["systemctl", "net", "powershell", "grim", "import"];
+
+/// `Actor` implementation used by the installed service.
+pub struct SystemActor;
+
+impl crate::actions::Actor for SystemActor {
+    fn run(&mut self, program: &str, args: &[&str]) -> Result<String, String> {
+        if !ACTION_PROGRAMS.contains(&program) {
+            return Err(format!("{program} is not an action program"));
+        }
+        let mut child = Command::new(program)
+            .args(args)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|error| format!("{program}: {error}"))?;
+        let mut stdout = child.stdout.take().ok_or("no stdout")?;
+        let mut stderr = child.stderr.take().ok_or("no stderr")?;
+        let out = std::thread::spawn(move || {
+            use std::io::Read;
+            let mut buf = Vec::new();
+            let _ = stdout.read_to_end(&mut buf);
+            buf
+        });
+        let err = std::thread::spawn(move || {
+            use std::io::Read;
+            let mut buf = Vec::new();
+            let _ = stderr.read_to_end(&mut buf);
+            buf
+        });
+        let started = std::time::Instant::now();
+        loop {
+            match child.try_wait() {
+                Ok(Some(status)) => {
+                    let out = out.join().unwrap_or_default();
+                    let err = err.join().unwrap_or_default();
+                    if status.success() {
+                        return Ok(String::from_utf8_lossy(&out).to_string());
+                    }
+                    let reason = String::from_utf8_lossy(&err);
+                    let reason = reason.trim();
+                    return Err(if reason.is_empty() {
+                        format!("{program} exited with {status}")
+                    } else {
+                        reason.chars().take(240).collect::<String>()
+                    });
+                }
+                Ok(None) => {
+                    if started.elapsed().as_millis() as u64 > COMMAND_TIMEOUT_MS {
+                        let _ = child.kill();
+                        let _ = child.wait();
+                        return Err(format!("{program} timed out"));
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(20));
+                }
+                Err(error) => return Err(format!("{program}: {error}")),
+            }
+        }
+    }
+
+    fn run_bytes(&mut self, program: &str, args: &[&str]) -> Result<Vec<u8>, String> {
+        if !ACTION_PROGRAMS.contains(&program) {
+            return Err(format!("{program} is not an action program"));
+        }
+        let output = Command::new(program)
+            .args(args)
+            .stdin(Stdio::null())
+            .stderr(Stdio::null())
+            .output()
+            .map_err(|error| format!("{program}: {error}"))?;
+        if output.status.success() {
+            Ok(output.stdout)
+        } else {
+            Err(format!("{program} exited with {}", output.status))
+        }
+    }
+
+    fn prepare_dir(&mut self, dir: &Path) -> Result<(), String> {
+        std::fs::create_dir_all(dir).map_err(|error| error.to_string())
+    }
+
+    fn move_path(&mut self, from: &Path, to: &Path) -> Result<(), String> {
+        if std::fs::rename(from, to).is_ok() {
+            return Ok(());
+        }
+        // Across filesystems: copy, then unlink only after the copy succeeded.
+        std::fs::copy(from, to).map_err(|error| format!("copy failed: {error}"))?;
+        std::fs::remove_file(from)
+            .map_err(|error| format!("copied but could not remove the original: {error}"))
+    }
+
+    fn exists(&mut self, path: &str) -> bool {
+        Path::new(path).exists()
+    }
+
+    fn read(&mut self, path: &str) -> Option<String> {
+        let meta = std::fs::metadata(path).ok()?;
+        if !meta.is_file() || meta.len() > MAX_READ {
+            return None;
+        }
+        std::fs::read_to_string(path).ok()
+    }
+}
+
 /// Test double: canned file contents and command output, nothing else.
 #[cfg(test)]
 pub struct FakeEnv {

@@ -14,8 +14,10 @@
 //! query commands. Privileged actions and screen sharing are a later phase and
 //! are gated in `docs/asset-management.md`.
 
+pub mod actions;
 pub mod collect;
 pub mod env;
+pub mod identity;
 pub mod seal;
 pub mod service;
 pub mod state;

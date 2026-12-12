@@ -89,6 +89,12 @@ pub fn parse_key_b64(raw: &[u8; 32]) -> String {
     URL_SAFE_NO_PAD.encode(raw)
 }
 
+/// Public half of a raw secret (X25519 base multiplication).
+pub fn public_of(secret: &[u8; 32]) -> [u8; 32] {
+    use x25519_dalek::{PublicKey, StaticSecret};
+    PublicKey::from(&StaticSecret::from(*secret)).to_bytes()
+}
+
 /// Generate a dashboard keypair. The secret stays on the dashboard; the public
 /// half is what each agent is configured with.
 pub fn generate_keypair() -> Result<([u8; 32], [u8; 32]), String> {

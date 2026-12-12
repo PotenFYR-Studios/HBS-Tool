@@ -3,16 +3,17 @@
 //! The scanner stays one-shot; this binary is the installed service that keeps
 //! collecting. See `docs/asset-management.md`.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
+use hbs_agent::actions::{self, Command, NonceLog, Policy};
 use hbs_agent::collect::{self, Detail};
-use hbs_agent::env::SystemEnv;
+use hbs_agent::env::{SystemActor, SystemEnv};
+use hbs_agent::identity::{self, Identity};
 use hbs_agent::seal;
 use hbs_agent::service;
 use hbs_agent::state::{payload, read_status, write_snapshot, write_status, AGENT_VERSION};
 
-const USAGE: &str = "\
-HBS asset agent - read-only, continuous host inventory
+const USAGE: &str = r#"HBS asset agent - continuous read-only inventory
 
 Usage: hbs-agent [OPTIONS]
 
@@ -32,7 +33,18 @@ Options:
       --uninstall             Stop + remove the service (root/admin)
   -h, --help                  Print help
   -V, --version               Print version
-";
+
+Actions are deny-by-default. <data-dir>/actions.json must list every action this
+host accepts, for example:
+
+  {"allowed": ["service.restart", "file.quarantine", "screen.frame"],
+   "services": ["nginx"],
+   "quarantine_dir": "/var/lib/hbs-agent/quarantine"}
+
+Commands are sealed to this agent's identity.json key, must be approved in the
+dashboard first, expire, and are refused on replay. A host with no actions.json
+accepts nothing and says so, instead of pretending.
+"#;
 
 #[derive(Debug, Clone)]
 struct Args {
@@ -92,6 +104,7 @@ fn parse_args(argv: &[String]) -> Result<Args, String> {
             "--status" => args.status = true,
             "--install" => args.install = true,
             "--uninstall" => args.uninstall = true,
+            "--seal-gen" => args.seal_gen = true,
             "--interval" => {
                 let raw = next("--interval")?;
                 args.interval = raw
@@ -110,7 +123,6 @@ fn parse_args(argv: &[String]) -> Result<Args, String> {
             "--endpoint" => args.endpoint = Some(next("--endpoint")?),
             "--token-file" => args.token_file = Some(PathBuf::from(next("--token-file")?)),
             "--seal-key" => args.seal_key = Some(next("--seal-key")?),
-            "--seal-gen" => args.seal_gen = true,
             "-h" | "--help" => return Err(String::new()),
             "-V" | "--version" => return Err(String::new()),
             other => return Err(format!("unknown argument {other}")),
@@ -147,26 +159,18 @@ fn now_iso() -> String {
     format!("{secs}")
 }
 
+fn now_secs() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
+}
+
 fn read_token(path: &PathBuf) -> Option<String> {
     std::fs::read_to_string(path)
         .ok()
         .map(|t| t.trim().to_string())
         .filter(|t| !t.is_empty())
-}
-
-fn push(endpoint: &str, token: Option<&str>, body: &[u8]) -> Result<(), String> {
-    let mut request = ureq::post(endpoint)
-        .set("content-type", "application/json")
-        .timeout(std::time::Duration::from_secs(20));
-    if let Some(token) = token {
-        request = request.set("authorization", &format!("Bearer {token}"));
-    }
-    let response = request.send_bytes(body);
-    match response {
-        Ok(resp) if (200..300).contains(&resp.status()) => Ok(()),
-        Ok(resp) => Err(format!("dashboard answered HTTP {}", resp.status())),
-        Err(err) => Err(format!("push failed: {err}")),
-    }
 }
 
 /// Resolve `--seal-key`: a readable path wins, otherwise the value is the key.
@@ -181,20 +185,136 @@ fn read_seal_key(spec: &str) -> Result<[u8; 32], String> {
     seal::parse_key(&text).map_err(|e| format!("--seal-key: {e}"))
 }
 
+/// POST the payload; returns the response body so commands can be read from it.
+fn push(endpoint: &str, token: Option<&str>, body: &[u8]) -> Result<String, String> {
+    let mut request = ureq::post(endpoint)
+        .set("content-type", "application/json")
+        .timeout(std::time::Duration::from_secs(30));
+    if let Some(token) = token {
+        request = request.set("authorization", &format!("Bearer {token}"));
+    }
+    match request.send_bytes(body) {
+        Ok(resp) if (200..300).contains(&resp.status()) => {
+            resp.into_string().map_err(|e| format!("push body: {e}"))
+        }
+        Ok(resp) => {
+            let status = resp.status();
+            let detail = resp.into_string().unwrap_or_default();
+            let detail: String = detail.trim().chars().take(200).collect();
+            Err(if detail.is_empty() {
+                format!("dashboard answered HTTP {status}")
+            } else {
+                format!("dashboard answered HTTP {status}: {detail}")
+            })
+        }
+        Err(err) => Err(format!("push failed: {err}")),
+    }
+}
+
+/// Action results waiting to be reported by the next push.
+fn read_results(data_dir: &Path) -> Vec<serde_json::Value> {
+    std::fs::read_to_string(data_dir.join("action-results.json"))
+        .ok()
+        .and_then(|raw| serde_json::from_str::<Vec<serde_json::Value>>(&raw).ok())
+        .unwrap_or_default()
+}
+
+fn write_results(data_dir: &Path, results: &[serde_json::Value]) {
+    let _ = std::fs::create_dir_all(data_dir);
+    let body = serde_json::to_vec_pretty(results).unwrap_or_else(|_| b"[]".to_vec());
+    let _ = std::fs::write(data_dir.join("action-results.json"), body);
+}
+
+/// Execute the commands carried by a push response.
+///
+/// Returns the outcomes reported on the next push. Every path is accountable: a
+/// refused command still produces an outcome with the reason, and each attempt is
+/// appended to the local audit log before it leaves the host.
+fn run_commands(
+    response: &str,
+    identity: &Identity,
+    policy: &Policy,
+    data_dir: &Path,
+    seen: &mut NonceLog,
+) -> Vec<serde_json::Value> {
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(response) else {
+        return Vec::new();
+    };
+    let Some(commands) = value.get("commands") else {
+        return Vec::new();
+    };
+    let plaintext = if commands.get("sealed").and_then(|v| v.as_u64()) == Some(1) {
+        match identity.open(commands) {
+            Ok(plaintext) => plaintext,
+            Err(error) => {
+                eprintln!("hbs-agent: command envelope rejected: {error}");
+                return Vec::new();
+            }
+        }
+    } else {
+        commands.to_string().into_bytes()
+    };
+    let Ok(inner) = serde_json::from_slice::<serde_json::Value>(&plaintext) else {
+        eprintln!("hbs-agent: command payload is not JSON");
+        return Vec::new();
+    };
+    let Some(list) = inner.get("commands").and_then(|v| v.as_array()) else {
+        return Vec::new();
+    };
+
+    let mut actor = SystemActor;
+    let mut outcomes: Vec<serde_json::Value> = Vec::new();
+    for value in list.iter().take(actions::MAX_COMMANDS) {
+        let outcome = match Command::parse(value) {
+            Ok(command) => actions::execute(&command, policy, &mut actor, now_secs(), seen),
+            Err(error) => {
+                eprintln!("hbs-agent: bad command: {error}");
+                continue;
+            }
+        };
+        if let Err(error) = actions::audit(data_dir, &outcome, "dashboard") {
+            eprintln!("hbs-agent: audit write failed: {error}");
+        }
+        outcomes.push(serde_json::json!({
+            "id": outcome.id,
+            "action": outcome.action,
+            "target": outcome.target,
+            "ok": outcome.ok,
+            "detail": outcome.detail,
+            "frame": outcome.frame,
+            "finishedAt": now_secs(),
+        }));
+    }
+    outcomes
+}
+
 fn run_once(args: &Args, seq: u64) -> Result<serde_json::Value, String> {
     let mut env = SystemEnv;
     let assets = collect::collect(&mut env, args.detail)
         .ok_or_else(|| "collection disabled (--detail off)".to_string())?;
     let host = hostname();
     let collected_at = now_iso();
-    let body = payload(&host, seq, &collected_at, assets);
+    let identity = identity::load_or_create(&args.data_dir)?;
+    let policy = Policy::load(&args.data_dir, &mut env);
+    let pending = read_results(&args.data_dir);
+    let body = payload(
+        &host,
+        seq,
+        &collected_at,
+        assets,
+        identity.public_b64(),
+        &pending,
+        &policy.describe(),
+    );
     write_snapshot(&args.data_dir, &body).map_err(|e| format!("snapshot: {e}"))?;
 
     let mut push_error = None;
+    let mut executed: Vec<serde_json::Value> = Vec::new();
     if let (Some(endpoint), Some(token_file)) = (args.endpoint.as_deref(), args.token_file.as_ref())
     {
         match read_token(token_file) {
             Some(token) => {
+                let sealed = args.seal_key.is_some();
                 let sent = match args.seal_key.as_deref() {
                     // Sealed mode: the token moves inside the ciphertext, so the
                     // request carries no credential and no readable inventory.
@@ -209,13 +329,27 @@ fn run_once(args: &Args, seq: u64) -> Result<serde_json::Value, String> {
                     }
                     None => serde_json::to_vec(&body).map_err(|e| format!("serialize: {e}"))?,
                 };
-                let header = if args.seal_key.is_some() {
-                    None
-                } else {
-                    Some(token.as_str())
-                };
-                if let Err(err) = push(endpoint, header, &sent) {
-                    push_error = Some(err);
+                let header = if sealed { None } else { Some(token.as_str()) };
+                match push(endpoint, header, &sent) {
+                    Ok(response) => {
+                        // Commands only travel on the sealed channel: a plain push
+                        // has no confidentiality, so it never carries an
+                        // instruction to change the host.
+                        if sealed {
+                            let mut seen = NonceLog::load(&args.data_dir, &mut env);
+                            executed = run_commands(
+                                &response,
+                                &identity,
+                                &policy,
+                                &args.data_dir,
+                                &mut seen,
+                            );
+                        }
+                        if !pending.is_empty() {
+                            write_results(&args.data_dir, &[]);
+                        }
+                    }
+                    Err(err) => push_error = Some(err),
                 }
             }
             None => {
@@ -226,6 +360,9 @@ fn run_once(args: &Args, seq: u64) -> Result<serde_json::Value, String> {
             }
         }
     }
+    if !executed.is_empty() {
+        write_results(&args.data_dir, &executed);
+    }
 
     let status = serde_json::json!({
         "ok": push_error.is_none(),
@@ -234,6 +371,8 @@ fn run_once(args: &Args, seq: u64) -> Result<serde_json::Value, String> {
         "collectedAt": collected_at,
         "host": host,
         "pushError": push_error,
+        "actionsExecuted": executed.len(),
+        "actionsAllowed": policy.describe()["allowed"],
     });
     let _ = write_status(&args.data_dir, &status);
     if let Some(err) = &push_error {

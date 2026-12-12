@@ -8,15 +8,30 @@ use serde_json::{json, Value};
 pub const AGENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// Payload the dashboard receives. Stable keys; `assets` is the collector output.
-pub fn payload(host: &str, seq: u64, collected_at: &str, assets: Value) -> Value {
+///
+/// `pubkey` is the agent's X25519 key (base64url), so the dashboard can seal
+/// commands for this host; `actionResults` closes the loop for the previous
+/// command batch; `actions` is what this host's policy actually permits.
+pub fn payload(
+    host: &str,
+    seq: u64,
+    collected_at: &str,
+    assets: Value,
+    pubkey: &str,
+    action_results: &[Value],
+    policy: &Value,
+) -> Value {
     json!({
         "agent": {
             "version": AGENT_VERSION,
             "host": host,
             "seq": seq,
             "collectedAt": collected_at,
+            "pubkey": pubkey,
         },
         "assets": assets,
+        "actions": policy,
+        "actionResults": action_results,
     })
 }
 
@@ -67,7 +82,15 @@ mod tests {
 
     #[test]
     fn payload_carries_agent_identity_and_assets() {
-        let value = payload("web-01", 7, "2026-03-10T00:00:00Z", json!({"version": 1}));
+        let value = payload(
+            "web-01",
+            7,
+            "2026-03-10T00:00:00Z",
+            json!({"version": 1}),
+            "pk",
+            &[],
+            &json!({"allowed": []}),
+        );
         assert_eq!(value["agent"]["host"], "web-01");
         assert_eq!(value["agent"]["seq"], 7);
         assert_eq!(value["agent"]["version"], AGENT_VERSION);
@@ -77,8 +100,8 @@ mod tests {
     #[test]
     fn second_write_rotates_previous() {
         let dir = temp_dir("rotate");
-        let first = payload("h", 1, "t1", json!({"n": 1}));
-        let second = payload("h", 2, "t2", json!({"n": 2}));
+        let first = payload("h", 1, "t1", json!({"n": 1}), "pk", &[], &json!({}));
+        let second = payload("h", 2, "t2", json!({"n": 2}), "pk", &[], &json!({}));
         write_snapshot(&dir, &first).unwrap();
         write_snapshot(&dir, &second).unwrap();
         let (current, previous, _) = snapshot_paths(&dir);
