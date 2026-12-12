@@ -70,7 +70,7 @@ fn account_name_from_sid_string(sid_string: &str) -> Option<String> {
             unsafe { windows_sys::Win32::Foundation::LocalFree(self.0) };
         }
     }
-    let _guard = SidGuard(sid as *mut core::ffi::c_void);
+    let _guard = SidGuard(sid);
 
     let mut name_size = 0u32;
     let mut domain_size = 0u32;

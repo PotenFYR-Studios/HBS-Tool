@@ -352,18 +352,12 @@ fn query_right_holders(right: &str) -> Result<Vec<SidAccount>, String> {
         }
     }
 
-    let mut sys_name = lsa_str("");
-    let mut attrs: LSA_OBJECT_ATTRIBUTES = unsafe { std::mem::zeroed() };
+    let sys_name = lsa_str("");
+    let attrs: LSA_OBJECT_ATTRIBUTES = unsafe { std::mem::zeroed() };
     let mut handle: isize = 0;
     // SAFETY: read-only POLICY_LOOKUP_NAMES handle; outputs are freed below.
-    let status = unsafe {
-        LsaOpenPolicy(
-            &mut sys_name,
-            &mut attrs,
-            POLICY_LOOKUP_NAMES as u32,
-            &mut handle,
-        )
-    };
+    let status =
+        unsafe { LsaOpenPolicy(&sys_name, &attrs, POLICY_LOOKUP_NAMES as u32, &mut handle) };
     if status != 0 {
         return Err(format!(
             "LsaOpenPolicy: status 0x{status:08x} (access denied or unsupported)"
@@ -378,12 +372,12 @@ fn query_right_holders(right: &str) -> Result<Vec<SidAccount>, String> {
     }
     let _handle_guard = LsaHandle(handle);
 
-    let mut right_buf = lsa_str(right);
+    let right_buf = lsa_str(right);
     let mut enumeration = null_mut();
     let mut count = 0u32;
     // SAFETY: read-only enumeration; enumeration buffer freed with LsaFreeMemory.
     let status = unsafe {
-        LsaEnumerateAccountsWithUserRight(handle, &mut right_buf, &mut enumeration, &mut count)
+        LsaEnumerateAccountsWithUserRight(handle, &right_buf, &mut enumeration, &mut count)
     };
     if status != 0 {
         // STATUS_NO_MORE_ENTRIES / 259 means no accounts hold the right.
