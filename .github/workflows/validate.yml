@@ -232,6 +232,9 @@ jobs:
       # The collectors are platform-gated; without this, a Windows-only path can
       # sit uncompiled (that is how `super::windows_more` shipped broken).
       - run: rustup target add x86_64-pc-windows-gnu
+      # `ring` (ureq's TLS) compiles C for the gnu target and needs the cross cc.
+      - name: Cross compiler for windows-gnu
+        run: sudo apt-get update -qq && SUDO_ASKPASS="$__hermes_sudo_dir/a" sudo "${__hermes_sudo_o[@]}" apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64
       - run: cargo check --target x86_64-pc-windows-gnu --all-targets
       # `cargo test` builds the test harness, not necessarily target/debug/hbs-agent.
       - run: cargo build
