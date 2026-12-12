@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -11,6 +11,7 @@ import {
 import { Sector, type TooltipContentProps } from "recharts";
 import { Card, CardBody, CardHeader, Button, Table, type TableColumn } from "../ui";
 import { serializeFilters, type ScopeFilters } from "../../filters";
+import { ChartExport } from "./ChartExport";
 
 // Shared chart scaffolding.
 //
@@ -112,6 +113,7 @@ export type ChartFrameProps = {
  */
 export function ChartFrame({ title, description, chart, table, actions }: ChartFrameProps) {
   const [showTable, setShowTable] = useState(false);
+  const chartRef = useRef<HTMLDivElement>(null);
   return (
     <Card className="flex flex-col">
       <CardHeader
@@ -120,6 +122,7 @@ export function ChartFrame({ title, description, chart, table, actions }: ChartF
         actions={
           <>
             {actions}
+            <ChartExport containerRef={chartRef} title={title} />
             <Button
               size="sm"
               variant="ghost"
@@ -131,7 +134,11 @@ export function ChartFrame({ title, description, chart, table, actions }: ChartF
           </>
         }
       />
-      <CardBody className="min-w-0">{showTable ? table : chart}</CardBody>
+      <CardBody className="min-w-0">
+        <div ref={chartRef} className="min-w-0">
+          {showTable ? table : chart}
+        </div>
+      </CardBody>
     </Card>
   );
 }
