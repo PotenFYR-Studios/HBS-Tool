@@ -4,6 +4,7 @@ import {
   BookOpen,
   CalendarClock,
   Crosshair,
+  Network,
   FolderKanban,
   Hammer,
   LayoutDashboard,
@@ -23,6 +24,7 @@ export type RouteKey =
   | "remediation"
   | "sla"
   | "attack"
+  | "surface"
   | "treatment"
   | "telemetry"
   | "standards"
@@ -132,6 +134,14 @@ export const NAV_ITEMS: NavItem[] = [
     group: "analyze",
     description: "Attacker techniques the fleet's checks observe, and where they fail",
     keywords: ["attack", "mitre", "techniques", "tactics", "coverage", "ttp"],
+  },
+  {
+    key: "surface",
+    label: "Attack Surface",
+    icon: Network,
+    group: "analyze",
+    description: "Listening services, accounts, and exposure with deltas per host",
+    keywords: ["surface", "ports", "listening", "exposure", "accounts", "inventory", "delta"],
   },
   {
     key: "executive",

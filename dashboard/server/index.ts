@@ -19,6 +19,7 @@ import { registerExportRoutes } from "./exports/xlsx";
 import { registerApiTokenRoutes } from "./api-tokens";
 import { registerSlaRoutes } from "./sla";
 import { registerAttackRoutes } from "./attack";
+import { registerInventoryRoutes } from "./inventory";
 import { reportEvents } from "./sse";
 import { streamSSE } from "hono/streaming";
 
@@ -312,6 +313,8 @@ registerExportRoutes(app, db, campaignAuth);
 registerSlaRoutes(app, db, campaignAuth);
 // ATT&CK coverage view over the mapped catalogue checks.
 registerAttackRoutes(app, db, campaignAuth);
+// Attack-surface inventory (listening services / accounts) with per-host deltas.
+registerInventoryRoutes(app, db, campaignAuth);
 // API tokens for CI uploads: mint/list/revoke (super_admin) — the tokens
 // authenticate POST /api/ingest alongside campaign push tokens.
 registerApiTokenRoutes(app, db, campaignAuth);
