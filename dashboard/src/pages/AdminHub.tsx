@@ -3,6 +3,7 @@ import {
   BellRing,
   DatabaseBackup,
   KeyRound,
+  KeySquare,
   ScrollText,
   ServerCog,
   Settings,
@@ -15,17 +16,19 @@ import { EmptyState, SectionHeader, TabPanel, Tabs, type TabItem } from "../comp
 import type { AuthUser } from "../types";
 import { Audit } from "./admin/Audit";
 import { Backup } from "./admin/Backup";
+import { ApiTokens } from "./admin/ApiTokens";
 import { Keys } from "./admin/Keys";
 import { Notifications } from "./admin/Notifications";
 import { Retention } from "./admin/Retention";
 import { Settings as HostingSettings } from "./admin/Settings";
 import { Users } from "./admin/Users";
 
-type Tab = "users" | "keys" | "settings" | "notifications" | "retention" | "audit" | "backup";
+type Tab = "users" | "keys" | "api-tokens" | "settings" | "notifications" | "retention" | "audit" | "backup";
 
 const TAB_META: Array<{ value: Tab; label: string; icon: LucideIcon }> = [
   { value: "users", label: "Users", icon: UsersRound },
   { value: "keys", label: "Keys", icon: KeyRound },
+  { value: "api-tokens", label: "API tokens", icon: KeySquare },
   { value: "settings", label: "Hosting", icon: ServerCog },
   { value: "notifications", label: "Notifications", icon: BellRing },
   { value: "retention", label: "Retention", icon: Trash2 },
@@ -77,6 +80,9 @@ export function AdminHub({ role }: { role: AuthUser["role"] }) {
       </TabPanel>
       <TabPanel id="keys" active={tab === "keys"} idBase="admin-tabs">
         <Keys role={role} />
+      </TabPanel>
+      <TabPanel id="api-tokens" active={tab === "api-tokens"} idBase="admin-tabs">
+        <ApiTokens role={role} />
       </TabPanel>
       <TabPanel id="settings" active={tab === "settings"} idBase="admin-tabs">
         <HostingSettings role={role} />

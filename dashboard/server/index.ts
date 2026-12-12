@@ -16,6 +16,7 @@ import { registerRemediationRoutes } from "./remediation";
 import { registerAdminRoutes } from "./admin";
 import { registerNetworkRoutes } from "./network/routes";
 import { registerExportRoutes } from "./exports/xlsx";
+import { registerApiTokenRoutes } from "./api-tokens";
 import { reportEvents } from "./sse";
 import { streamSSE } from "hono/streaming";
 
@@ -305,6 +306,9 @@ registerAdminRoutes(app, db, campaignAuth, {
   },
 });
 registerExportRoutes(app, db, campaignAuth);
+// API tokens for CI uploads: mint/list/revoke (super_admin) — the tokens
+// authenticate POST /api/ingest alongside campaign push tokens.
+registerApiTokenRoutes(app, db, campaignAuth);
 
 // --- built SPA (production) -------------------------------------------------
 // Two sources, preferred in this order: assets embedded in a standalone

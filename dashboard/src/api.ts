@@ -1,9 +1,11 @@
 import type {
+  ApiTokenSummary,
   AuthUser,
   Campaign,
   IngestResult,
   Issuance,
   Location,
+  MintedApiToken,
   OverviewMetrics,
   Report,
   TreatmentState,
@@ -283,6 +285,19 @@ export class ApiClient {
 
   exportUrl(scope: "report" | "campaign", id: number, format: "xlsx" | "csv" | "pdf" | "docx") {
     return `${this.baseUrl}/api/export/${scope}/${id}?format=${format}`;
+  }
+
+  // --- API tokens for CI uploads ---
+  listApiTokens() {
+    return this.request<{ tokens: ApiTokenSummary[] }>("GET", "/api/admin/api-tokens");
+  }
+
+  createApiToken(input: { name: string; expiresAt?: string }) {
+    return this.request<MintedApiToken>("POST", "/api/admin/api-tokens", input);
+  }
+
+  revokeApiToken(id: number) {
+    return this.request<{ revoked: true; id: number }>("DELETE", `/api/admin/api-tokens/${id}`);
   }
 }
 

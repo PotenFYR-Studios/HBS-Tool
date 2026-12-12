@@ -395,6 +395,21 @@ export const MIGRATIONS: Migration[] = [
     version: 5,
     up: [`ALTER TABLE users ADD COLUMN allowed_campaigns TEXT`],
   },
+  {
+    // API tokens for CI uploads (README roadmap). v1 created `tokens` but
+    // nothing wrote to it; this makes it the real store: scrypt-free sha256
+    // hashes (same scheme as sessions), a fixed display prefix, an optional
+    // expiry, and `last_used_at` so an unused token is visible in the admin
+    // list. Scope stays text so future scopes (download, read) fit.
+    version: 6,
+    up: [
+      `ALTER TABLE tokens ADD COLUMN scope TEXT NOT NULL DEFAULT 'ingest'`,
+      `ALTER TABLE tokens ADD COLUMN token_prefix TEXT`,
+      `ALTER TABLE tokens ADD COLUMN expires_at TEXT`,
+      `ALTER TABLE tokens ADD COLUMN last_used_at TEXT`,
+      `CREATE INDEX IF NOT EXISTS idx_tokens_hash ON tokens(token_hash)`,
+    ],
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;

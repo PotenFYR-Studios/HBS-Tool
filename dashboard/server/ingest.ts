@@ -45,6 +45,7 @@ import {
 } from "./hosts";
 import { EventBus, emitReportArrived, reportEvents, type ReportArrivedLinks } from "./sse";
 import { notifyFindings } from "./notifications";
+import { auditApiTokenIngest, isApiToken, resolveApiToken, touchApiToken } from "./api-tokens";
 
 export type Via = "push" | "upload";
 export type PushAuth = { kind: "push"; token: string };
@@ -591,12 +592,17 @@ export async function validateAndIngestEnvelope(
     const issuance = resolution.issuance;
     issuanceId = issuance.id;
 
-    // 3. Push token (only for push), scoped to the resolved campaign.
+    // 3. Push authentication: the campaign push token (scoped to the resolved
+    // campaign) or, for CI, an installation-wide API token (`hbs_pat_...`).
+    // Both compare sha256 hashes in constant time; an API token is audited and
+    // stamped with a last-used time because it is not bound to one campaign.
+    let apiToken: ReturnType<typeof resolveApiToken> = null;
     if (via === "push") {
       const token = (auth as PushAuth).token;
       if (!token) fail(REJECTION_CODES.MISSING_PUSH_TOKEN);
       if (!verifyPushToken(db, issuance.campaign_id, token)) {
-        fail(REJECTION_CODES.INVALID_PUSH_TOKEN);
+        apiToken = isApiToken(token) ? resolveApiToken(db, token) : null;
+        if (!apiToken) fail(REJECTION_CODES.INVALID_PUSH_TOKEN);
       }
     }
 
@@ -791,6 +797,13 @@ export async function validateAndIngestEnvelope(
         title: String(entry.title ?? ""),
       })),
     });
+
+    // 13. Post-commit provenance for CI uploads: who pushed, and when the
+    // token was last used. Never touches ingest_events (that stays redacted).
+    if (apiToken) {
+      touchApiToken(db, apiToken.id);
+      auditApiTokenIngest(db, apiToken, reportId, issuance.campaign_id);
+    }
 
     return {
       ok: true,

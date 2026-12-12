@@ -151,3 +151,26 @@ export type OverviewMetrics = {
 export type IngestResult =
   | { ok: true; duplicate: boolean; reportId: number; campaignId: number; locationId: number; hostId: number; links: IngestLink }
   | { ok: false; code: string };
+
+/** `GET /api/admin/api-tokens` — the plaintext token is never included. */
+export type ApiTokenSummary = {
+  id: number;
+  name: string;
+  scope: string;
+  prefix: string | null;
+  createdAt: string;
+  expiresAt: string | null;
+  revokedAt: string | null;
+  lastUsedAt: string | null;
+  createdBy: string | null;
+  expired: boolean;
+};
+
+/** `POST /api/admin/api-tokens` — the only response that carries the token. */
+export type MintedApiToken = {
+  id: number;
+  name: string;
+  token: string;
+  prefix: string;
+  expiresAt: string | null;
+};

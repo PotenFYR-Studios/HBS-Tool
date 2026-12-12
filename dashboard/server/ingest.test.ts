@@ -32,6 +32,7 @@ import {
   validateAndIngestEnvelope,
   type IngestResult,
 } from "./ingest";
+import { mintApiToken, revokeApiToken } from "./api-tokens";
 import { computeCoverage, computeRiskScore, computeSummary } from "./metrics";
 import { REPORT_ARRIVED_EVENT, reportEvents, type SseEvent } from "./sse";
 
@@ -952,6 +953,106 @@ describe("ingest identity and authentication", () => {
     expect(upload).toEqual({ ok: false, code: REJECTION_CODES.AUTH_REQUIRED });
     const push = await validateAndIngestEnvelope(new Uint8Array(0), "push", session());
     expect(push).toEqual({ ok: false, code: REJECTION_CODES.AUTH_REQUIRED });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// API tokens for CI uploads
+// ---------------------------------------------------------------------------
+
+describe("ingest with an API token", () => {
+  let userSeq = 0;
+  function seedUser(): number {
+    const inserted = db
+      .query(
+        `INSERT INTO users (username, password_hash, role, active, created_at, updated_at)
+         VALUES (?, 'x', 'super_admin', 1, '2026-01-01', '2026-01-01')`,
+      )
+      .run(`ci-${++userSeq}`);
+    return Number(inserted.lastInsertRowid);
+  }
+
+  function mint(expiresAt?: string): string {
+    const minted = mintApiToken(db, { name: "ci-runner", userId: seedUser(), expiresAt });
+    if (!minted.ok) throw new Error(minted.error);
+    return minted.result.token;
+  }
+
+  it("accepts a push authenticated by an API token when no campaign push token exists", async () => {
+    const issuance = standardV2();
+    const token = mint();
+    const result = await validateAndIngestEnvelope(sealFor(issuance), "push", {
+      kind: "push",
+      token,
+    });
+    expect(result.ok).toBe(true);
+  });
+
+  it("stamps last_used_at and audits the push with the token name", async () => {
+    const issuance = standardV2();
+    const token = mint();
+    const result = await validateAndIngestEnvelope(sealFor(issuance), "push", {
+      kind: "push",
+      token,
+    });
+    expect(result.ok).toBe(true);
+    const row = db.query("SELECT id, last_used_at FROM tokens").get() as {
+      id: number;
+      last_used_at: string | null;
+    };
+    expect(row.last_used_at).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    const auditRow = db
+      .query("SELECT actor, action, resource FROM audit_log WHERE action = 'ingest.api_token'")
+      .get() as { actor: string; action: string; resource: string } | null;
+    expect(auditRow?.actor).toBe("token:ci-runner");
+    expect(auditRow?.resource).toBe(`report:${(result as { reportId: number }).reportId}`);
+  });
+
+  it("rejects a revoked API token", async () => {
+    const issuance = standardV2();
+    const token = mint();
+    const row = db.query("SELECT id FROM tokens").get() as { id: number };
+    revokeApiToken(db, row.id);
+    const result = await validateAndIngestEnvelope(sealFor(issuance), "push", {
+      kind: "push",
+      token,
+    });
+    expect(result).toEqual({ ok: false, code: REJECTION_CODES.INVALID_PUSH_TOKEN });
+  });
+
+  it("rejects an expired API token", async () => {
+    const issuance = standardV2();
+    const token = mint(new Date(Date.now() + 1000).toISOString());
+    // Age the row instead of sleeping: expiry is compared against "now".
+    db.query("UPDATE tokens SET expires_at = '2020-01-01T00:00:00.000Z'").run();
+    const result = await validateAndIngestEnvelope(sealFor(issuance), "push", {
+      kind: "push",
+      token,
+    });
+    expect(result).toEqual({ ok: false, code: REJECTION_CODES.INVALID_PUSH_TOKEN });
+  });
+
+  it("does not accept an unprefixed token as an API token", async () => {
+    const issuance = standardV2();
+    mint();
+    const result = await validateAndIngestEnvelope(sealFor(issuance), "push", {
+      kind: "push",
+      token: "bare-token-without-prefix",
+    });
+    expect(result).toEqual({ ok: false, code: REJECTION_CODES.INVALID_PUSH_TOKEN });
+  });
+
+  it("keeps the campaign push token path working", async () => {
+    const issuance = standardV2();
+    setPushToken("push-secret-token");
+    const result = await validateAndIngestEnvelope(sealFor(issuance), "push", {
+      kind: "push",
+      token: "push-secret-token",
+    });
+    expect(result.ok).toBe(true);
+    expect(db.query("SELECT COUNT(*) AS c FROM audit_log WHERE action = 'ingest.api_token'").get()).toEqual({
+      c: 0,
+    });
   });
 });
 
