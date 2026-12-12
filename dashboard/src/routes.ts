@@ -2,6 +2,7 @@ import type { LucideIcon } from "lucide-react";
 import {
   Activity,
   BookOpen,
+  CalendarClock,
   FolderKanban,
   Hammer,
   LayoutDashboard,
@@ -19,6 +20,7 @@ export type RouteKey =
   | "locations"
   | "findings"
   | "remediation"
+  | "sla"
   | "treatment"
   | "telemetry"
   | "standards"
@@ -96,6 +98,14 @@ export const NAV_ITEMS: NavItem[] = [
     group: "operate",
     description: "Grouped fixes, owners, and copy-ready commands",
     keywords: ["fix", "remediation", "commands", "repro", "sysadmin", "runbook"],
+  },
+  {
+    key: "sla",
+    label: "SLA & Ownership",
+    icon: CalendarClock,
+    group: "operate",
+    description: "Overdue, due-soon, and unowned findings by assignee",
+    keywords: ["sla", "ownership", "assignee", "due date", "overdue", "commitment"],
   },
   {
     key: "telemetry",

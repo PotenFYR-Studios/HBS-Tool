@@ -35,6 +35,7 @@ const NetworkReportDetail = lazy(async () => ({ default: (await import("./pages/
 const Overview = lazy(async () => ({ default: (await import("./pages/Overview")).Overview }));
 const Remediation = lazy(async () => ({ default: (await import("./pages/Remediation")).Remediation }));
 const ReportDetail = lazy(async () => ({ default: (await import("./pages/ReportDetail")).ReportDetail }));
+const SlaBoard = lazy(async () => ({ default: (await import("./pages/SlaBoard")).SlaBoard }));
 const Standards = lazy(async () => ({ default: (await import("./pages/Standards")).Standards }));
 const Telemetry = lazy(async () => ({ default: (await import("./pages/Telemetry")).Telemetry }));
 const Treatment = lazy(async () => ({ default: (await import("./pages/Treatment")).Treatment }));
@@ -248,6 +249,15 @@ export function App() {
     if (route === "remediation") return <Remediation onDrilldown={drilldown} />;
     if (route === "findings") return <Findings role={user.role} />;
     if (route === "treatment") return <Treatment />;
+    if (route === "sla")
+      return (
+        <SlaBoard
+          onOpenFinding={(reportId, checkId) => {
+            openReport(reportId);
+            setCheckId(checkId);
+          }}
+        />
+      );
     if (route === "telemetry") return <Telemetry />;
     if (route === "standards") return <Standards onDrilldown={drilldown} onNavigate={navigate} />;
     if (route === "admin") return <AdminHub role={user.role} />;
