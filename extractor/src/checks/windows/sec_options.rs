@@ -9,7 +9,7 @@
 use super::{reg_query_sz_with_log, QueryResult};
 use crate::checks::{degraded, nok, ok};
 use crate::context::ScanContext;
-use crate::model::{CheckOutcome, FallbackAttempt, RegisteredCheck};
+use crate::model::{CheckOutcome, RegisteredCheck};
 use crate::platform::Os;
 
 const POLICIES_SYSTEM: &str = r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System";
@@ -37,14 +37,14 @@ enum ValueKind {
     Disabled,
 }
 
+/// One registry-backed security option. The human-facing metadata (title,
+/// impact, recommendation, severity, references) lives in the `check!`
+/// registrations below; this table only carries what `evaluate()` reads.
 struct SecOptionDef {
+    /// Testcase ID; read by the index guard test below, which keeps each
+    /// row aligned with the `check!` registration at the same position.
+    #[cfg_attr(not(test), allow(dead_code))]
     id: &'static str,
-    title: &'static str,
-    description: &'static str,
-    rationale: &'static str,
-    remediation: &'static str,
-    severity: crate::model::Severity,
-    benchmarks: &'static [&'static str],
     path: &'static str,
     value_name: &'static str,
     kind: ValueKind,
@@ -53,265 +53,132 @@ struct SecOptionDef {
 const SEC_OPTIONS: &[SecOptionDef] = &[
     SecOptionDef {
         id: "WIN-SEC-001",
-        title: "LM compatibility level >= 5",
-        description: "Only NTLMv2 session security permitted; LM and NTLMv1 refused.",
-        rationale: "LM and NTLMv1 hashes are trivially crackable and enable pass-the-hash replay.",
-        remediation: "Set HKLM\\SYSTEM\\CurrentControlSet\\Control\\Lsa!LmCompatibilityLevel to 5.",
-        severity: crate::model::Severity::High,
-        benchmarks: &["CIS 2.3.11.4"],
         path: CONTROL_LSA,
         value_name: "LmCompatibilityLevel",
         kind: ValueKind::AtLeast(5),
     },
     SecOptionDef {
         id: "WIN-SEC-002",
-        title: "Do not store LM hash (NoLMHash)",
-        description: "New passwords must not be stored as reversible LM hashes.",
-        rationale: "Stored LM hashes expose every password to offline cracking within seconds.",
-        remediation: "Set HKLM\\SYSTEM\\CurrentControlSet\\Control\\Lsa!NoLMHash to 1.",
-        severity: crate::model::Severity::High,
-        benchmarks: &["CIS 2.3.11.5"],
         path: CONTROL_LSA,
         value_name: "NoLMHash",
         kind: ValueKind::Equals(1),
     },
     SecOptionDef {
         id: "WIN-SEC-003",
-        title: "SMB server requires signing",
-        description: "SMB server negotiates packet signing to block tampering and relay attacks.",
-        rationale: "Unsigned SMB traffic allows man-in-the-middle session hijacking.",
-        remediation: "Set LanmanServer\\Parameters!RequireSecuritySignature to 1.",
-        severity: crate::model::Severity::High,
-        benchmarks: &["CIS 2.3.11.8"],
         path: LANMAN_SERVER,
         value_name: "RequireSecuritySignature",
         kind: ValueKind::Equals(1),
     },
     SecOptionDef {
         id: "WIN-SEC-004",
-        title: "SMB client requires signing",
-        description: "SMB client refuses unsigned server sessions.",
-        rationale: "Clients that accept unsigned sessions are silently downgraded to insecure SMB.",
-        remediation: "Set LanmanWorkstation\\Parameters!RequireSecuritySignature to 1.",
-        severity: crate::model::Severity::High,
-        benchmarks: &["CIS 2.3.11.9"],
         path: LANMAN_WORKSTATION,
         value_name: "RequireSecuritySignature",
         kind: ValueKind::Equals(1),
     },
     SecOptionDef {
         id: "WIN-SEC-005",
-        title: "UAC runs in Admin Approval Mode (EnableLUA)",
-        description: "All administrators run with split-token until elevation is approved.",
-        rationale: "Without UAC every process in an admin session runs with full privileges.",
-        remediation: "Set Policies\\System!EnableLUA to 1.",
-        severity: crate::model::Severity::Critical,
-        benchmarks: &["CIS 2.3.17.1"],
         path: POLICIES_SYSTEM,
         value_name: "EnableLUA",
         kind: ValueKind::Equals(1),
     },
     SecOptionDef {
         id: "WIN-SEC-006",
-        title: "UAC admin consent prompt behavior >= 2",
-        description: "Elevation requests require explicit consent or credentials.",
-        rationale: "Silent elevation lets malware operate with admin rights undetected.",
-        remediation: "Set Policies\\System!ConsentPromptBehaviorAdmin to 2 (or higher).",
-        severity: crate::model::Severity::High,
-        benchmarks: &["CIS 2.3.17.2"],
         path: POLICIES_SYSTEM,
         value_name: "ConsentPromptBehaviorAdmin",
         kind: ValueKind::AtLeast(2),
     },
     SecOptionDef {
         id: "WIN-SEC-007",
-        title: "UAC installer detection enabled",
-        description: "Legacy installer heuristics trigger elevation prompts.",
-        rationale: "Undetected legacy installers run without user awareness of elevation.",
-        remediation: "Set Policies\\System!EnableInstallerDetection to 1.",
-        severity: crate::model::Severity::Low,
-        benchmarks: &["CIS 2.3.17.3"],
         path: POLICIES_SYSTEM,
         value_name: "EnableInstallerDetection",
         kind: ValueKind::Equals(1),
     },
     SecOptionDef {
         id: "WIN-SEC-008",
-        title: "UAC only elevates signed/validated executables",
-        description: "Elevation requests validate the executable before showing a prompt.",
-        rationale: "Unsigned elevation paths are abused by malicious binaries.",
-        remediation: "Set Policies\\System!EnableSecureUIPaths to 1.",
-        severity: crate::model::Severity::Medium,
-        benchmarks: &["CIS 2.3.17.5"],
         path: POLICIES_SYSTEM,
         value_name: "EnableSecureUIPaths",
         kind: ValueKind::Equals(1),
     },
     SecOptionDef {
         id: "WIN-SEC-009",
-        title: "UAC file/registry virtualization enabled",
-        description: "Legacy writes to protected locations are virtualized per-user.",
-        rationale: "Virtualization contains legacy-app writes that would otherwise fail open.",
-        remediation: "Set Policies\\System!EnableVirtualization to 1.",
-        severity: crate::model::Severity::Low,
-        benchmarks: &["CIS 2.3.17.7"],
         path: POLICIES_SYSTEM,
         value_name: "EnableVirtualization",
         kind: ValueKind::Equals(1),
     },
     SecOptionDef {
         id: "WIN-SEC-010",
-        title: "Clear virtual memory pagefile at shutdown",
-        description: "Pagefile is wiped at shutdown so spilled secrets are not left on disk.",
-        rationale: "Pagefiles accumulate credentials and keys readable via offline disk access.",
-        remediation: "Set Memory Management!ClearPageFileAtShutdown to 1.",
-        severity: crate::model::Severity::Low,
-        benchmarks: &["CIS 2.3.6.1"],
         path: MEMORY_MGMT,
         value_name: "ClearPageFileAtShutdown",
         kind: ValueKind::Equals(1),
     },
     SecOptionDef {
         id: "WIN-SEC-011",
-        title: "No Microsoft accounts for Store apps (NoConnectedUser = 3)",
-        description: "Windows Store apps cannot authenticate with Microsoft accounts.",
-        rationale:
-            "Consumer accounts bypass corporate identity controls and leak data to cloud services.",
-        remediation: "Set Policies\\System!NoConnectedUser to 3.",
-        severity: crate::model::Severity::Medium,
-        benchmarks: &["CIS 18.9.4.1"],
         path: POLICIES_SYSTEM,
         value_name: "NoConnectedUser",
         kind: ValueKind::Equals(3),
     },
     SecOptionDef {
         id: "WIN-SEC-012",
-        title: "Inactivity timeout <= 900 seconds",
-        description: "Idle sessions lock within 15 minutes.",
-        rationale: "Unattended unlocked sessions invite tampering and data theft.",
-        remediation: "Set Policies\\System!InactivityTimeoutSecs to 900 or less.",
-        severity: crate::model::Severity::Medium,
-        benchmarks: &["CIS 2.3.17.8"],
         path: POLICIES_SYSTEM,
         value_name: "InactivityTimeoutSecs",
         kind: ValueKind::AtMost(900),
     },
     SecOptionDef {
         id: "WIN-SEC-013",
-        title: "Password-protected screen saver",
-        description: "Screen saver lock requires password to resume.",
-        rationale: "A screen saver without password protection is a decorative lock.",
-        remediation: "Set Control Panel\\Desktop!ScreenSaverIsSecure to 1.",
-        severity: crate::model::Severity::Medium,
-        benchmarks: &["CIS 18.9.30.2"],
         path: CONTROL_PANEL_DESKTOP,
         value_name: "ScreenSaverIsSecure",
         kind: ValueKind::Equals(1),
     },
     SecOptionDef {
         id: "WIN-SEC-014",
-        title: "Screen saver timeout <= 900 seconds",
-        description: "Screen saver engages within 15 minutes of inactivity.",
-        rationale: "Long idle windows extend exposure of unlocked sessions.",
-        remediation: "Set Control Panel\\Desktop!ScreenSaveTimeOut to 900 or less.",
-        severity: crate::model::Severity::Medium,
-        benchmarks: &["CIS 18.9.30.3"],
         path: CONTROL_PANEL_DESKTOP,
         value_name: "ScreenSaveTimeOut",
         kind: ValueKind::AtMost(900),
     },
     SecOptionDef {
         id: "WIN-SEC-015",
-        title: "Require domain controller to unlock (ForceUnlockLogon)",
-        description: "Cached credentials cannot unlock the machine offline.",
-        rationale: "Offline unlock with stolen cached hashes defeats account lockout.",
-        remediation: "Set Winlogon!ForceUnlockLogon to 1.",
-        severity: crate::model::Severity::Low,
-        benchmarks: &["CIS 2.3.7.3"],
         path: WINLOGON,
         value_name: "ForceUnlockLogon",
         kind: ValueKind::Equals(1),
     },
     SecOptionDef {
         id: "WIN-SEC-016",
-        title: "Do not display last user name",
-        description: "Logon screen does not reveal the previous account.",
-        rationale: "Displayed usernames halve the work of credential attacks.",
-        remediation: "Set Policies\\System!dontdisplaylastusername to 1.",
-        severity: crate::model::Severity::Low,
-        benchmarks: &["CIS 2.3.7.1"],
         path: POLICIES_SYSTEM,
         value_name: "dontdisplaylastusername",
         kind: ValueKind::Equals(1),
     },
     SecOptionDef {
         id: "WIN-SEC-017",
-        title: "Interactive logon legal notice caption configured",
-        description: "A legal notice caption is presented before logon.",
-        rationale: "Notice supports prosecution and sets expectation of monitoring.",
-        remediation: "Set Policies\\System!LegalNoticeCaption to organizational text.",
-        severity: crate::model::Severity::Low,
-        benchmarks: &["CIS 2.3.7.5"],
         path: POLICIES_SYSTEM,
         value_name: "LegalNoticeCaption",
         kind: ValueKind::NonEmpty,
     },
     SecOptionDef {
         id: "WIN-SEC-018",
-        title: "Interactive logon legal notice text configured",
-        description: "A legal notice body is presented before logon.",
-        rationale: "Notice supports prosecution and sets expectation of monitoring.",
-        remediation: "Set Policies\\System!LegalNoticeText to organizational text.",
-        severity: crate::model::Severity::Low,
-        benchmarks: &["CIS 2.3.7.6"],
         path: POLICIES_SYSTEM,
         value_name: "LegalNoticeText",
         kind: ValueKind::NonEmpty,
     },
     SecOptionDef {
         id: "WIN-SEC-019",
-        title: "SMBv1 protocol disabled",
-        description: "Legacy SMBv1 protocol stack is turned off.",
-        rationale: "SMBv1 carries EternalBlue/WannaCry-class worms and lacks integrity controls.",
-        remediation: "Set LanmanServer\\Parameters!SMB1 to 0 and remove the SMB1Optional feature.",
-        severity: crate::model::Severity::Critical,
-        benchmarks: &["CIS 18.3.2"],
         path: LANMAN_SERVER,
         value_name: "SMB1",
         kind: ValueKind::Disabled,
     },
     SecOptionDef {
         id: "WIN-SEC-020",
-        title: "Auto restart shell cleared (AutoRestartShell = 0)",
-        description: "Explorer is not silently respawned by Winlogon.",
-        rationale: "Attackers abuse shell respawn to relaunch injected shellcode after crashes.",
-        remediation: "Set Winlogon!AutoRestartShell to 0 per hardening baseline.",
-        severity: crate::model::Severity::Low,
-        benchmarks: &[],
         path: WINLOGON,
         value_name: "AutoRestartShell",
         kind: ValueKind::Equals(0),
     },
     SecOptionDef {
         id: "WIN-SEC-021",
-        title: "Cached logons count <= 4",
-        description: "At most four domain credentials are cached locally.",
-        rationale: "Large caches give offline attackers many targets for hash extraction.",
-        remediation: "Set Winlogon!CachedLogonsCount to 4 or less.",
-        severity: crate::model::Severity::Medium,
-        benchmarks: &["CIS 2.3.7.2"],
         path: WINLOGON,
         value_name: "CachedLogonsCount",
         kind: ValueKind::AtMost(4),
     },
     SecOptionDef {
         id: "WIN-SEC-022",
-        title: "Restrict null session access",
-        description: "Anonymous sessions cannot enumerate shares, users, or policies.",
-        rationale: "Null sessions leak the enumeration data that recon tooling feeds on.",
-        remediation: "Set LanmanServer\\Parameters!RestrictNullSessAccess to 1.",
-        severity: crate::model::Severity::High,
-        benchmarks: &["CIS 2.3.10.1"],
         path: LANMAN_SERVER,
         value_name: "RestrictNullSessAccess",
         kind: ValueKind::Equals(1),
@@ -616,11 +483,6 @@ fn sec_option_check_run(ctx: &mut ScanContext, idx: usize) -> CheckOutcome {
     evaluate(ctx, &SEC_OPTIONS[idx])
 }
 
-#[allow(dead_code)]
-fn sec_option_check(idx: usize) -> impl Fn(&mut ScanContext) -> CheckOutcome {
-    move |ctx| evaluate(ctx, &SEC_OPTIONS[idx])
-}
-
 fn evaluate(ctx: &mut ScanContext, d: &'static SecOptionDef) -> CheckOutcome {
     let query: QueryResult<String> = match d.kind {
         ValueKind::NonEmpty => reg_query_sz_with_log(ctx, d.path, d.value_name),
@@ -704,8 +566,21 @@ fn parse_number(raw: &str) -> Option<u32> {
     }
 }
 
-#[allow(dead_code)]
-fn with_attempts(mut outcome: CheckOutcome, attempts: Vec<FallbackAttempt>) -> CheckOutcome {
-    outcome.fallback_log = attempts;
-    outcome
+#[cfg(test)]
+mod tests {
+    use super::{register, SEC_OPTIONS};
+    use crate::model::RegisteredCheck;
+
+    /// `sec_option_check_run(ctx, idx)` and the `check!` registrations are
+    /// wired positionally, so the table row and the registered testcase at
+    /// the same index must describe the same option.
+    #[test]
+    fn table_ids_line_up_with_registrations() {
+        let mut reg: Vec<RegisteredCheck> = Vec::new();
+        register(&mut reg);
+        assert_eq!(reg.len(), SEC_OPTIONS.len());
+        for (idx, def) in SEC_OPTIONS.iter().enumerate() {
+            assert_eq!(reg[idx].tc.id, def.id, "row {idx} drifted");
+        }
+    }
 }
