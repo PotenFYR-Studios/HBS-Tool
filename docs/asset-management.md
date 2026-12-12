@@ -67,7 +67,43 @@ execute, in slices that are each independently shippable.
 
 ---
 
-## 3. Architecture
+## 3. Two binaries, on purpose
+
+The client's decision (2026-12) settled the shape: **asset management is not the
+scanner's job.**
+
+| | `hbs-extractor` (scanner) | `hbs-agent` (asset agent) |
+|---|---|---|
+| Lifetime | one shot, exits | installed service, starts at boot |
+| Guarantee | read-only, single sealed file, no network unless `--push` | read-only collection, continuous, talks only to the dashboard |
+| Output | sealed `.hbs` report (checks) | JSON snapshots (assets) + heartbeat |
+| Cadence | scheduled per engagement | every `--interval` seconds, forever |
+
+Keeping them separate is what lets both be honest: the scanner's "writes one
+file, never touches the network" promise is unverifiable the moment it also runs
+a 24/7 loop, and an agent that must stay resident should not be re-engineered
+into a one-shot CLI. The collectors are shared code (`agent/src/collect/`), so
+neither binary duplicates the field matrix.
+
+### The agent (`agent/`)
+
+- `hbs-agent --interval 300` collects and writes `current.json` / `previous.json`
+  (rotation) plus `status.json` under the data directory, then sleeps.
+- `--once` collects a single snapshot and exits (CI, smoke tests, troubleshooting).
+- `--install` / `--uninstall` write a real service: a systemd unit with
+  `Restart=always`, `ProtectSystem=strict`, `ReadWritePaths=<data dir>` and
+  `NoNewPrivileges=true` on Linux; `sc create ... start= auto` on Windows.
+- `--endpoint` + `--token-file` push the snapshot with a bearer token. Refusing
+  to push without a token is enforced at argument parsing.
+- Host access is an explicit `Env` trait: named file reads (≤1 MiB) and a fixed
+  program list (`systemctl`, `ss`, `dpkg-query`, `rpm`, `apk`, `pacman`,
+  `zypper`, `powershell`). There is no directory walk and no shell, so
+  "read-only" is enforceable by review.
+- Provenance first: every domain reports a capability (`ok`, `partial`,
+  `unavailable`, `denied`), lists carry `truncated` flags, and counts are always
+  present even when the data is not.
+
+## 3b. Data flow
 
 ```
  collect (Rust, read-only)                    transport (optional push)

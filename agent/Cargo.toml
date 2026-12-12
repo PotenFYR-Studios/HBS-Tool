@@ -1,0 +1,20 @@
+[package]
+name = "hbs-agent"
+version = "0.1.0"
+description = "HBS asset agent - read-only continuous inventory, installed as a service"
+edition = "2021"
+
+[[bin]]
+name = "hbs-agent"
+path = "src/main.rs"
+
+[dependencies]
+serde_json = "1"
+ureq = { version = "2", features = ["tls"] }
+libc = "0.2"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true
