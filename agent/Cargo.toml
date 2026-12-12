@@ -11,13 +11,17 @@ path = "src/main.rs"
 [dependencies]
 serde_json = "1"
 ureq = { version = "2", features = ["tls"] }
-libc = "0.2"
+# Sealed transport (`src/seal.rs`): X25519, HKDF-SHA256, AES-256-GCM.
 x25519-dalek = { version = "2", default-features = false, features = ["static_secrets"] }
 hkdf = "0.12"
 sha2 = "0.10"
+aes-gcm = "0.10"
 base64 = "0.22"
 getrandom = "0.2"
-aes-gcm = "0.10"
+
+# statvfs for volume usage; only the Linux collector uses it.
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
 
 [profile.release]
 codegen-units = 1

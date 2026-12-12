@@ -297,7 +297,7 @@ mod imp {
     }
 
     pub fn accounts(env: &mut dyn Env, detail: Detail, doc: &mut Doc) {
-        let users = ps(env, USERS)
+        let mut users = ps(env, USERS)
             .as_deref()
             .map(as_array)
             .map(|rows| rows.iter().map(account_row).collect::<Vec<_>>())
@@ -310,6 +310,9 @@ mod imp {
         );
         doc.count("groups", groups.len());
         let state = if users.is_empty() { CAP_DENIED } else { CAP_OK };
+        if crate::collect::truncate(&mut users, detail.items(MAX_ACCOUNTS, SAMPLE)) {
+            doc.truncated("accounts");
+        }
         doc.put("accounts", json!({ "users": users, "groups": groups }));
         doc.cap("accounts", state);
     }
@@ -363,8 +366,11 @@ mod imp {
         software(env, detail, doc);
         accounts(env, detail, doc);
         security(env, doc);
-        super::windows_more::collect(env, detail, doc);
-        super::windows_more::not_applicable(doc);
+        // Absolute path: this code lives in `mod imp`, so `super` is `windows`,
+        // not `collect` - which is exactly how this went unnoticed on Linux,
+        // where the Windows path is not compiled.
+        crate::collect::windows_more::collect(env, detail, doc);
+        crate::collect::windows_more::not_applicable(doc);
     }
 }
 
