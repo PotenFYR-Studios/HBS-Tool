@@ -22,6 +22,7 @@ import { navItem, routeLabel, type RouteKey } from "./routes";
  * operator sees, which is the one moment a spinner is least welcome.
  */
 const AdminHub = lazy(async () => ({ default: (await import("./pages/AdminHub")).AdminHub }));
+const AttackCoverage = lazy(async () => ({ default: (await import("./pages/AttackCoverage")).AttackCoverage }));
 const CampaignDetail = lazy(async () => ({ default: (await import("./pages/CampaignDetail")).CampaignDetail }));
 const Campaigns = lazy(async () => ({ default: (await import("./pages/Campaigns")).Campaigns }));
 const CheckDetail = lazy(async () => ({ default: (await import("./pages/CheckDetail")).CheckDetail }));
@@ -258,6 +259,7 @@ export function App() {
           }}
         />
       );
+    if (route === "attack") return <AttackCoverage />;
     if (route === "telemetry") return <Telemetry />;
     if (route === "standards") return <Standards onDrilldown={drilldown} onNavigate={navigate} />;
     if (route === "admin") return <AdminHub role={user.role} />;

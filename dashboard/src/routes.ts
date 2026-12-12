@@ -3,6 +3,7 @@ import {
   Activity,
   BookOpen,
   CalendarClock,
+  Crosshair,
   FolderKanban,
   Hammer,
   LayoutDashboard,
@@ -21,6 +22,7 @@ export type RouteKey =
   | "findings"
   | "remediation"
   | "sla"
+  | "attack"
   | "treatment"
   | "telemetry"
   | "standards"
@@ -122,6 +124,14 @@ export const NAV_ITEMS: NavItem[] = [
     group: "analyze",
     description: "CIS, NIST 800-53, ISO 27001, PCI-DSS coverage",
     keywords: ["cis", "nist", "iso", "pci", "compliance", "references"],
+  },
+  {
+    key: "attack",
+    label: "ATT&CK Coverage",
+    icon: Crosshair,
+    group: "analyze",
+    description: "Attacker techniques the fleet's checks observe, and where they fail",
+    keywords: ["attack", "mitre", "techniques", "tactics", "coverage", "ttp"],
   },
   {
     key: "executive",

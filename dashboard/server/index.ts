@@ -18,6 +18,7 @@ import { registerNetworkRoutes } from "./network/routes";
 import { registerExportRoutes } from "./exports/xlsx";
 import { registerApiTokenRoutes } from "./api-tokens";
 import { registerSlaRoutes } from "./sla";
+import { registerAttackRoutes } from "./attack";
 import { reportEvents } from "./sse";
 import { streamSSE } from "hono/streaming";
 
@@ -309,6 +310,8 @@ registerAdminRoutes(app, db, campaignAuth, {
 registerExportRoutes(app, db, campaignAuth);
 // SLA / ownership board: overdue and unowned commitments from treatment.
 registerSlaRoutes(app, db, campaignAuth);
+// ATT&CK coverage view over the mapped catalogue checks.
+registerAttackRoutes(app, db, campaignAuth);
 // API tokens for CI uploads: mint/list/revoke (super_admin) — the tokens
 // authenticate POST /api/ingest alongside campaign push tokens.
 registerApiTokenRoutes(app, db, campaignAuth);
