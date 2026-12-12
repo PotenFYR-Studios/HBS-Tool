@@ -29,6 +29,7 @@ jobs:
       extractor: ${{ steps.filter.outputs.extractor }}
       dashboard: ${{ steps.filter.outputs.dashboard }}
       desktop: ${{ steps.filter.outputs.desktop }}
+      agent: ${{ steps.filter.outputs.agent }}
       workflows: ${{ steps.filter.outputs.workflows }}
     steps:
       - uses: actions/checkout@v7
@@ -41,6 +42,8 @@ jobs:
               - 'fixtures/**'
             dashboard:
               - 'dashboard/**'
+            agent:
+              - 'agent/**'
             desktop:
               - 'desktop/**'
               - 'scripts/install-desktop.*'
@@ -202,6 +205,46 @@ jobs:
       - run: bunx tsc --noEmit
       - run: bun run build
 
+  agent:
+    name: agent (fmt, clippy, tests, smoke)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    needs: changes
+    if: >-
+      needs.changes.outputs.agent == 'true' ||
+      needs.changes.outputs.workflows == 'true' ||
+      github.event_name != 'pull_request'
+    defaults:
+      run:
+        working-directory: agent
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Rust (rustup, stable, minimal profile)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: agent
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --all-targets
+      - run: cargo test
+      - name: Smoke run (one snapshot, no service install)
+        run: |
+          ./target/debug/hbs-agent --once --detail full --data-dir "$RUNNER_TEMP/hbs-agent" --print > snapshot.json
+          python3 - <<'PY'
+          import json
+          doc = json.load(open("snapshot.json"))
+          assets = doc["assets"]
+          assert assets["version"] == 1, assets.get("version")
+          assert doc["agent"]["host"], "agent.host missing"
+          assert "capabilities" in assets and "counts" in assets
+          missing = [d for d, c in assets["capabilities"].items() if c not in ("ok", "partial", "unavailable", "denied", "not_applicable")]
+          assert not missing, missing
+          print("asset snapshot ok:", len(assets["counts"]), "counters,", len(assets["capabilities"]), "domains")
+          PY
+          test -s "$RUNNER_TEMP/hbs-agent/current.json"
+
   desktop:
     name: desktop app (shells + scripts)
     runs-on: ubuntu-24.04
@@ -250,7 +293,7 @@ jobs:
 
   summary:
     name: CI summary
-    needs: [checks, windows, linux, dashboard, desktop]
+    needs: [checks, windows, linux, dashboard, desktop, agent]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -262,9 +305,11 @@ jobs:
           echo "linux:         ${{ needs.linux.result }}"
           echo "dashboard:     ${{ needs.dashboard.result }}"
           echo "desktop:       ${{ needs.desktop.result }}"
+          echo "agent:         ${{ needs.agent.result }}"
           failed=0
           for r in "${{ needs.windows.result }}" "${{ needs.linux.result }}" \
-                   "${{ needs.dashboard.result }}" "${{ needs.desktop.result }}"; do
+                   "${{ needs.dashboard.result }}" "${{ needs.desktop.result }}" \
+                   "${{ needs.agent.result }}"; do
             [ "$r" = "failure" ] && failed=1
           done
           if [ "$failed" -ne 0 ]; then

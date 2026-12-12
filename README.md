@@ -521,6 +521,7 @@ prints the interface URLs and a warning when TLS is not configured.
 | **Standards** | analyst/auditor | CIS / NIST 800-53 / ISO 27001 / PCI-DSS coverage matrix |
 | **ATT&CK Coverage** | analyst | Techniques the fleet's checks actually observed, per tactic, plus unmapped checks |
 | **Attack Surface** | sysadmin | Listening services, local accounts and service counts per host, with deltas vs the previous scan |
+| **Asset Inventory** | sysadmin | Continuous hardware/software/network/posture record pushed by the installed `hbs-agent` service, with capability reasons and snapshot deltas |
 | **Treatment** | auditor | State board (open/accepted_risk/false_positive/remediated) with history |
 | **Admin → Hosting** | super_admin | Bind address, port and TLS; saves to the sealed config and flags the restart |
 | **Admin** | super_admin | Users, hosting, issuance keys, **API tokens**, retention, audit log, encrypted backup/restore |
@@ -707,6 +708,8 @@ cd dashboard && bun run ../scripts/e2e-loop.ts
   - Linux: `ubuntu-22.04`, `ubuntu-24.04` - build, tests, sealed smoke scan, artifacts.
   - Windows: `windows-2022`, `windows-2025` (+ `windows-2019`, `windows-11-arm` tolerated) - build, tests, sealed scan.
   - Dashboard: `bun test`, `tsc`, `vite build`.
+  - Agent: `cargo fmt --check`, `clippy`, `cargo test`, and a one-snapshot smoke run
+    that asserts the emitted inventory keys.
 - **`.github/workflows/release.yml`** (runs only after `validate` succeeds on main)
   - Builds all extractor targets, the 7 standalone `hbs-server` bundles the
     installers download, the dashboard bundle, and the desktop app installers
@@ -792,10 +795,16 @@ malicious, and it costs nothing because the logic is public anyway.
   instead of an empty surface.
 - Shipped: ATT&CK coverage view, SLA/ownership board, attack-surface inventory
   with deltas, chart exports (SVG/PNG), API tokens for CI uploads.
-- **Asset management** (read-only, per-host hardware/software/policy/security
-  inventory) is designed but not built: see
-  [`docs/asset-management.md`](docs/asset-management.md) for the field matrix,
-  report shape, phases and the transport/read-only decisions it needs.
+- **Asset management** ships as a separate agent, not as a scanner feature:
+  `hbs-agent` is an installed service (systemd / Windows SC) that collects
+  read-only inventory on an interval, writes rotating snapshots and pushes them
+  to `/api/agent/asset` with an API token. Built: hardware, OS + hotfixes,
+  volumes, adapters and traffic counters, services, listeners, accounts,
+  packages, Defender/firewall posture (Windows) and SELinux/AppArmor/auditd/LUKS
+  (Linux), with per-domain capabilities, truncation flags and the Asset
+  Inventory page. Still P1: GPO/RSoP, DLP, drivers, scheduled tasks, Windows
+  listeners, and the TLS+Noise channel with the capability envelope for future
+  actions. See [`docs/asset-management.md`](docs/asset-management.md).
 
 ---
 
