@@ -1,6 +1,6 @@
 # Asset management module — design & delivery plan
 
-Status: **proposal** (nothing implemented yet). Written after the 2026-12 client
+Status: **decisions locked** (client, 2026-12). Written after the 2026-12 client
 request for a read-only asset-management view in HBS, with remote remediation and
 screen sharing expected later.
 
@@ -22,9 +22,13 @@ and the security posture of each of those.
 
 **Non-goals (now).**
 
-- No modification of the host. The extractor's documented guarantee stays: it
-  reads, writes exactly one file (the sealed report), and never touches the
-  network unless `--push` is given.
+- No modification of the host *in this release*. The client decided one agent
+  will eventually read **and** act, so the agent is built with a capability
+  envelope from day one (§7): read capabilities are always on, write
+  capabilities exist in the binary but are inert unless (a) the install enabled
+  them and (b) the dashboard issues a scoped, time-boxed action authorization.
+  Until that is switched on, behaviour and the documented guarantee are
+  unchanged: reads, one sealed file out, no network unless `--push`.
 - No screen capture, no remote shell, no service control, no software install.
   Those are a different product surface (see §7) and need their own consent,
   agent and authorization model.
@@ -273,7 +277,32 @@ achievable, and claiming it would be dishonest.** Facts:
   ChaCha20-Poly1305, per the existing v2 envelope); the transport should add
   *standard* channel security, not a bespoke handshake.
 
-**What I recommend instead** (defense in depth, no invented crypto):
+**Decision (2026-12):** standard layers only, three of them, no bespoke crypto.
+
+**The stack:**
+
+1. **Outer:** TLS 1.3 to the dashboard (normal HTTPS on 443/8443). It is what
+   proxies and firewalls already allow, so the traffic is allow-listable rather
+   than suspicious, and the client's SOC can see *that* a channel exists.
+2. **Middle:** **Noise XX** (X25519, AES-256-GCM or ChaCha20-Poly1305) *inside*
+   the TLS channel, with the agent's static key bound to its extractor id at
+   issuance. This is the end-to-end layer: a TLS-terminating proxy or an
+   inspecting middlebox sees TLS, but cannot read or forge the Noise payload,
+   and no PKI/certificate distribution is needed.
+3. **Inner:** the existing sealed envelope (already AEAD, per-report key), so a
+   compromised channel still yields nothing.
+
+That is the honest version of "multiple layers": each layer is a reviewed
+standard, each fails independently, and the payload stays confidential even if
+one of them is terminated by the customer's own tooling.
+
+**What no design can promise:** that the client's EDR/proxy/DLP will not *see*
+the connection. Choosing TLS keeps HBS allow-listable and unremarkable; a
+custom protocol that hides from the customer's monitoring would make HBS look
+like malware to their SOC. Confidentiality is achieved by the inner layers, not
+by pretending the traffic is invisible.
+
+**Earlier recommendation (kept for the record):**
 
 1. **Channel:** mTLS with pinned client certificates (or Noise XX if we prefer a
    non-X.509 handshake), X25519 key agreement, AES-256-GCM/ChaCha20-Poly1305,
@@ -335,18 +364,25 @@ tables, feature flag in the dashboard).
 
 ---
 
-## 9. Decisions needed before P0
+## 9. Decisions (resolved 2026-12)
 
-1. **Read-only boundary.** Confirm the scanner never grows write paths (my
-   recommendation), and that remote control/screen share ships as a separate
-   agent in a later contract.
-2. **Transport.** mTLS with pinned certs (simplest to operate) or Noise XX (no
-   PKI). Both are fine; a bespoke protocol is not, and "invisible to the
-   client's EDR" cannot be promised.
-3. **Data envelope.** Default `--asset-detail` level and the maximum report size
-   you will accept (affects scan time on large hosts).
-4. **Sensitive collections.** Browser extensions, per-user software, ARP/
-   neighbour tables and process lists are useful but privacy-sensitive; confirm
-   which are in scope for the client's policy.
-5. **Windows coverage matrix.** Which OS versions must be supported (and whether
-   Server Core, where RSAT/gpresult is absent, is in scope).
+1. **One agent, capability envelope.** The client wants a single agent that
+   reads now and acts later. Accepted, with the guardrails in §7: write
+   capabilities ship inert, need an install-time opt-in *and* a per-action
+   authorization from the dashboard, are fully audited, and are revocable per
+   host. The daily behaviour of a default install stays read-only.
+2. **Transport: TLS 1.3 + Noise XX + sealed envelope** (§6). No custom crypto.
+   Traffic stays allow-listable for the client SOC; confidentiality comes from
+   the two inner layers.
+3. **Data envelope:** default `--asset-detail=full` (the client asked for
+   everything), per-domain hard caps with `truncated` markers, target ≤ 6 MB of
+   JSON per host (≈ 300–600 KB sealed, since reports are compressed). `summary`
+   remains available for very large fleets.
+4. **Privacy-sensitive collections: in scope**, with limits: per-user software
+   and browser extension *names* are collected (no history, no URLs, no content);
+   ARP/neighbour tables and process lists are bounded top-N plus counts; every
+   such domain is individually disableable in the sealed config.
+5. **Windows matrix:** Windows 10, 11, Server 2016/2019/2022/2025, **Server Core
+   included**. The collector never depends on RSAT: GPO/RSoP comes from
+   `root\rsop` WMI, accounts from NetAPI, hardware/OS from CIM, and every field
+   has a registry/file fallback.
