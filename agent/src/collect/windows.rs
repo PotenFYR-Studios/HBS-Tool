@@ -363,12 +363,8 @@ mod imp {
         software(env, detail, doc);
         accounts(env, detail, doc);
         security(env, doc);
-        // Not collected in this build: GPO/RSoP, DLP, drivers, scheduled tasks,
-        // listeners (needs a netstat allowlist entry) - reported honestly.
-        for domain in ["gpo", "dlp", "drivers", "tasks", "listeners"] {
-            doc.cap(domain, CAP_UNAVAILABLE);
-            doc.error(domain, "collector not implemented yet (P1)");
-        }
+        super::windows_more::collect(env, detail, doc);
+        super::windows_more::not_applicable(doc);
     }
 }
 

@@ -10,7 +10,9 @@
 //! Design: `docs/asset-management.md`.
 
 pub mod linux;
+pub mod linux_more;
 pub mod windows;
+pub mod windows_more;
 
 use serde_json::{json, Map, Value};
 

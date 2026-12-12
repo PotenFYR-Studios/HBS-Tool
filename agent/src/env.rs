@@ -12,12 +12,18 @@ pub trait Env {
     fn read(&mut self, path: &str) -> Option<String>;
     fn exists(&mut self, path: &str) -> bool;
     fn cmd(&mut self, program: &str, args: &[&str]) -> Option<String>;
+    /// Names in one directory, sorted and bounded. Deliberately not a walk: a
+    /// collector must name the directory it reads (`/etc/cron.d`, a spool dir),
+    /// so there is still no way to enumerate the filesystem.
+    fn list(&mut self, dir: &str) -> Vec<String>;
 }
 
 /// Per-command timeout, matching the scanner's bounded-command policy.
 const COMMAND_TIMEOUT_MS: u64 = 10_000;
 /// Largest file the agent will read into memory (1 MiB, same as the scanner).
 const MAX_READ: u64 = 1024 * 1024;
+/// Largest directory listing kept (cron spools, sudoers.d).
+const MAX_LIST: usize = 512;
 
 /// Programs the collectors may invoke. Everything here is a query; nothing can
 /// change state, and the argument shapes are fixed at the call site.
@@ -30,6 +36,12 @@ const ALLOWED_PROGRAMS: &[&str] = &[
     "pacman",
     "zypper",
     "powershell",
+    // Post-P0 asset domains. All three are queries with fixed arguments:
+    // `netstat -ano` (listeners/connections), `driverquery /v /fo csv`
+    // (installed drivers), `gpresult /r /scope computer` (applied policy).
+    "netstat",
+    "driverquery",
+    "gpresult",
 ];
 
 pub struct SystemEnv;
@@ -46,6 +58,19 @@ impl Env for SystemEnv {
 
     fn exists(&mut self, path: &str) -> bool {
         Path::new(path).exists()
+    }
+
+    fn list(&mut self, dir: &str) -> Vec<String> {
+        let mut names: Vec<String> = std::fs::read_dir(dir)
+            .into_iter()
+            .flatten()
+            .filter_map(|entry| entry.ok())
+            .map(|entry| entry.file_name().to_string_lossy().to_string())
+            .filter(|name| !name.is_empty() && !name.starts_with('.'))
+            .take(MAX_LIST)
+            .collect();
+        names.sort();
+        names
     }
 
     fn cmd(&mut self, program: &str, args: &[&str]) -> Option<String> {
@@ -97,6 +122,7 @@ impl Env for SystemEnv {
 pub struct FakeEnv {
     pub files: std::collections::HashMap<String, String>,
     pub commands: std::collections::HashMap<String, String>,
+    pub dirs: std::collections::HashMap<String, Vec<String>>,
 }
 
 #[cfg(test)]
@@ -112,6 +138,7 @@ impl FakeEnv {
         FakeEnv {
             files: Default::default(),
             commands: Default::default(),
+            dirs: Default::default(),
         }
     }
 
@@ -122,6 +149,14 @@ impl FakeEnv {
 
     pub fn with_cmd(mut self, program: &str, body: &str) -> Self {
         self.commands.insert(program.to_string(), body.to_string());
+        self
+    }
+
+    pub fn with_dir(mut self, dir: &str, names: &[&str]) -> Self {
+        self.dirs.insert(
+            dir.to_string(),
+            names.iter().map(|n| n.to_string()).collect(),
+        );
         self
     }
 }
@@ -138,6 +173,12 @@ impl Env for FakeEnv {
 
     fn cmd(&mut self, program: &str, _args: &[&str]) -> Option<String> {
         self.commands.get(program).cloned()
+    }
+
+    fn list(&mut self, dir: &str) -> Vec<String> {
+        let mut names = self.dirs.get(dir).cloned().unwrap_or_default();
+        names.sort();
+        names
     }
 }
 

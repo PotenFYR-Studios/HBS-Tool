@@ -16,5 +16,6 @@
 
 pub mod collect;
 pub mod env;
+pub mod seal;
 pub mod service;
 pub mod state;

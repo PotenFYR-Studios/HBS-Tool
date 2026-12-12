@@ -7,6 +7,7 @@ use std::path::PathBuf;
 
 use hbs_agent::collect::{self, Detail};
 use hbs_agent::env::SystemEnv;
+use hbs_agent::seal;
 use hbs_agent::service;
 use hbs_agent::state::{payload, read_status, write_snapshot, write_status, AGENT_VERSION};
 
@@ -22,6 +23,9 @@ Options:
       --data-dir <PATH>       Snapshot/status directory (default per-OS)
       --endpoint <URL>        Dashboard endpoint to push to (e.g. https://hbs:3000/api/agent/asset)
       --token-file <PATH>     File containing the bearer token for --endpoint
+      --seal-key <PATH|KEY>   Seal the push to this dashboard X25519 public key
+                              (base64 or hex; a path is read if it exists)
+      --seal-gen              Generate a dashboard keypair and print it, then exit
       --print                 Print the collected JSON to stdout
       --status                Print the last recorded status and exit
       --install               Install + start the service (root/admin)
@@ -38,6 +42,8 @@ struct Args {
     data_dir: PathBuf,
     endpoint: Option<String>,
     token_file: Option<PathBuf>,
+    seal_key: Option<String>,
+    seal_gen: bool,
     print: bool,
     status: bool,
     install: bool,
@@ -64,6 +70,8 @@ fn parse_args(argv: &[String]) -> Result<Args, String> {
         data_dir: default_data_dir(),
         endpoint: None,
         token_file: None,
+        seal_key: None,
+        seal_gen: false,
         print: false,
         status: false,
         install: false,
@@ -101,6 +109,8 @@ fn parse_args(argv: &[String]) -> Result<Args, String> {
             "--data-dir" => args.data_dir = PathBuf::from(next("--data-dir")?),
             "--endpoint" => args.endpoint = Some(next("--endpoint")?),
             "--token-file" => args.token_file = Some(PathBuf::from(next("--token-file")?)),
+            "--seal-key" => args.seal_key = Some(next("--seal-key")?),
+            "--seal-gen" => args.seal_gen = true,
             "-h" | "--help" => return Err(String::new()),
             "-V" | "--version" => return Err(String::new()),
             other => return Err(format!("unknown argument {other}")),
@@ -144,17 +154,31 @@ fn read_token(path: &PathBuf) -> Option<String> {
         .filter(|t| !t.is_empty())
 }
 
-fn push(endpoint: &str, token: &str, body: &[u8]) -> Result<(), String> {
-    let response = ureq::post(endpoint)
+fn push(endpoint: &str, token: Option<&str>, body: &[u8]) -> Result<(), String> {
+    let mut request = ureq::post(endpoint)
         .set("content-type", "application/json")
-        .set("authorization", &format!("Bearer {token}"))
-        .timeout(std::time::Duration::from_secs(20))
-        .send_bytes(body);
+        .timeout(std::time::Duration::from_secs(20));
+    if let Some(token) = token {
+        request = request.set("authorization", &format!("Bearer {token}"));
+    }
+    let response = request.send_bytes(body);
     match response {
         Ok(resp) if (200..300).contains(&resp.status()) => Ok(()),
         Ok(resp) => Err(format!("dashboard answered HTTP {}", resp.status())),
         Err(err) => Err(format!("push failed: {err}")),
     }
+}
+
+/// Resolve `--seal-key`: a readable path wins, otherwise the value is the key.
+fn read_seal_key(spec: &str) -> Result<[u8; 32], String> {
+    let path = PathBuf::from(spec);
+    let text = if path.is_file() {
+        std::fs::read_to_string(&path)
+            .map_err(|e| format!("seal key {} unreadable: {e}", path.display()))?
+    } else {
+        spec.to_string()
+    };
+    seal::parse_key(&text).map_err(|e| format!("--seal-key: {e}"))
 }
 
 fn run_once(args: &Args, seq: u64) -> Result<serde_json::Value, String> {
@@ -171,8 +195,26 @@ fn run_once(args: &Args, seq: u64) -> Result<serde_json::Value, String> {
     {
         match read_token(token_file) {
             Some(token) => {
-                let bytes = serde_json::to_vec(&body).map_err(|e| format!("serialize: {e}"))?;
-                if let Err(err) = push(endpoint, &token, &bytes) {
+                let sent = match args.seal_key.as_deref() {
+                    // Sealed mode: the token moves inside the ciphertext, so the
+                    // request carries no credential and no readable inventory.
+                    Some(spec) => {
+                        let recipient = read_seal_key(spec)?;
+                        let inner = serde_json::json!({ "token": token, "snapshot": body });
+                        let plain =
+                            serde_json::to_vec(&inner).map_err(|e| format!("serialize: {e}"))?;
+                        seal::seal(&recipient, &plain)
+                            .map_err(|e| format!("seal: {e}"))?
+                            .into_bytes()
+                    }
+                    None => serde_json::to_vec(&body).map_err(|e| format!("serialize: {e}"))?,
+                };
+                let header = if args.seal_key.is_some() {
+                    None
+                } else {
+                    Some(token.as_str())
+                };
+                if let Err(err) = push(endpoint, header, &sent) {
                     push_error = Some(err);
                 }
             }
@@ -222,6 +264,20 @@ fn main() {
             std::process::exit(2);
         }
     };
+
+    if args.seal_gen {
+        match seal::generate_keypair() {
+            Ok((secret, public)) => {
+                println!("HBS_SEAL_KEY={}", seal::parse_key_b64(&secret));
+                println!("agent seal key: {}", seal::parse_key_b64(&public));
+            }
+            Err(message) => {
+                eprintln!("hbs-agent: {message}");
+                std::process::exit(1);
+            }
+        }
+        return;
+    }
 
     if args.install || args.uninstall {
         let result = if args.install {

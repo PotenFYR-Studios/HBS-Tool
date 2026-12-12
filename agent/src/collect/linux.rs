@@ -32,6 +32,7 @@ pub fn collect(env: &mut dyn Env, detail: Detail, doc: &mut Doc) {
     packages(env, detail, doc);
     security(env, doc);
     resources(env, doc);
+    super::linux_more::collect(env, detail, doc);
 }
 
 // ---------------------------------------------------------------------------
