@@ -80,12 +80,27 @@ fn native_reg_failures_return_none_never_panic() {
 
 #[test]
 fn native_accounts_enumerate_local_principals() {
-    // The local SAM always has at least one user and several groups.
-    let users = native_accounts::native_enum_local_users();
-    assert!(users.is_some(), "NetUserEnum must succeed on Windows");
-    let groups = native_accounts::native_enum_local_groups();
-    assert!(
-        groups.is_some(),
-        "NetLocalGroupEnum must succeed on Windows"
-    );
+    // The local SAM has accounts and groups on real Windows. A Wine runner (and
+    // a stripped Server Core image) can answer ERROR_NOT_SUPPORTED /
+    // ERROR_CALL_NOT_IMPLEMENTED instead - that is "unavailable here", not
+    // "no accounts", so it is reported rather than failed.
+    match native_accounts::native_enum_local_users_checked() {
+        Ok(users) => assert!(!users.is_empty(), "NetUserEnum returned no local accounts"),
+        Err(code) if native_accounts::NETAPI_UNSUPPORTED.contains(&code) => {
+            eprintln!("NetUserEnum unavailable in this environment (status {code}) - skipped");
+        }
+        Err(code) => panic!("NetUserEnum failed with unexpected status {code}"),
+    }
+    match native_accounts::native_enum_local_groups_checked() {
+        Ok(groups) => assert!(
+            !groups.is_empty(),
+            "NetLocalGroupEnum returned no local groups"
+        ),
+        Err(code) if native_accounts::NETAPI_UNSUPPORTED.contains(&code) => {
+            eprintln!(
+                "NetLocalGroupEnum unavailable in this environment (status {code}) - skipped"
+            );
+        }
+        Err(code) => panic!("NetLocalGroupEnum failed with unexpected status {code}"),
+    }
 }

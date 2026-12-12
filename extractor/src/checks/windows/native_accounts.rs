@@ -6,27 +6,44 @@
 //!
 //! On non-Windows targets the helpers are inert stubs returning `None`.
 
+/// `ERROR_NOT_SUPPORTED` (50) and `ERROR_CALL_NOT_IMPLEMENTED` (120): this
+/// host (or a Wine test runner) does not implement local account enumeration.
+/// Callers must read that as "unavailable", never as "no accounts exist".
+pub const NETAPI_UNSUPPORTED: [u32; 2] = [50, 120];
+
 /// Enumerate local user account names (`NetUserEnum`, normal accounts).
 pub fn native_enum_local_users() -> Option<Vec<String>> {
+    native_enum_local_users_checked().ok()
+}
+
+/// As `native_enum_local_users`, but keeps the NetAPI status so a caller can
+/// tell "unsupported here" from "genuinely no accounts".
+pub fn native_enum_local_users_checked() -> Result<Vec<String>, u32> {
     #[cfg(windows)]
     {
         imp::enum_users()
     }
     #[cfg(not(windows))]
     {
-        None
+        Err(120)
     }
 }
 
 /// Enumerate local group names (`NetLocalGroupEnum`).
 pub fn native_enum_local_groups() -> Option<Vec<String>> {
+    native_enum_local_groups_checked().ok()
+}
+
+/// As `native_enum_local_groups`, but keeps the NetAPI status (see
+/// `NETAPI_UNSUPPORTED`).
+pub fn native_enum_local_groups_checked() -> Result<Vec<String>, u32> {
     #[cfg(windows)]
     {
         imp::enum_groups()
     }
     #[cfg(not(windows))]
     {
-        None
+        Err(120)
     }
 }
 
@@ -85,7 +102,7 @@ mod imp {
         Some(String::from_utf16_lossy(slice))
     }
 
-    pub fn enum_users() -> Option<Vec<String>> {
+    pub fn enum_users() -> Result<Vec<String>, u32> {
         let mut raw: *mut u8 = std::ptr::null_mut();
         let mut read = 0u32;
         let mut total = 0u32;
@@ -104,8 +121,11 @@ mod imp {
                 &mut resume,
             )
         };
-        if status != 0 || raw.is_null() {
-            return None;
+        if status != 0 {
+            return Err(status);
+        }
+        if raw.is_null() {
+            return Ok(Vec::new());
         }
         let buffer = NetBuffer(raw);
         let rows = buffer.0 as *const USER_INFO_0;
@@ -117,10 +137,10 @@ mod imp {
                 names.push(name);
             }
         }
-        Some(names)
+        Ok(names)
     }
 
-    pub fn enum_groups() -> Option<Vec<String>> {
+    pub fn enum_groups() -> Result<Vec<String>, u32> {
         let mut raw: *mut u8 = std::ptr::null_mut();
         let mut read = 0u32;
         let mut total = 0u32;
@@ -137,8 +157,11 @@ mod imp {
                 &mut resume,
             )
         };
-        if status != 0 || raw.is_null() {
-            return None;
+        if status != 0 {
+            return Err(status);
+        }
+        if raw.is_null() {
+            return Ok(Vec::new());
         }
         let buffer = NetBuffer(raw);
         let rows = buffer.0 as *const LOCALGROUP_INFO_0;
@@ -150,7 +173,7 @@ mod imp {
                 names.push(name);
             }
         }
-        Some(names)
+        Ok(names)
     }
 
     pub fn group_members(group: &str) -> Option<Vec<String>> {
@@ -174,8 +197,11 @@ mod imp {
                 &mut resume,
             )
         };
-        if status != 0 || raw.is_null() {
+        if status != 0 {
             return None;
+        }
+        if raw.is_null() {
+            return Some(Vec::new());
         }
         let buffer = NetBuffer(raw);
         let rows = buffer.0 as *const LOCALGROUP_MEMBERS_INFO_2;
