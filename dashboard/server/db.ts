@@ -431,6 +431,56 @@ export const MIGRATIONS: Migration[] = [
       `CREATE INDEX IF NOT EXISTS idx_agent_snapshots_host ON agent_snapshots(host, received_at DESC)`,
     ],
   },
+  {
+    // Remote actions (v8). The dashboard can only *queue* an action; the agent
+    // independently refuses anything its own actions.json does not allow, and a
+    // command is worthless without the agent's X25519 key (agent_keys).
+    version: 8,
+    up: [
+      `CREATE TABLE IF NOT EXISTS agent_keys (
+         host TEXT PRIMARY KEY,
+         public_key TEXT NOT NULL,
+         updated_at TEXT NOT NULL
+       )`,
+      `CREATE TABLE IF NOT EXISTS agent_actions (
+         id INTEGER PRIMARY KEY AUTOINCREMENT,
+         host TEXT NOT NULL,
+         action TEXT NOT NULL,
+         params_json TEXT NOT NULL,
+         params_sha256 TEXT NOT NULL,
+         note TEXT,
+         requested_by TEXT NOT NULL,
+         requested_at TEXT NOT NULL,
+         approved_by TEXT,
+         approved_at TEXT,
+         state TEXT NOT NULL,
+         nonce TEXT UNIQUE,
+         dispatched_at TEXT,
+         finished_at TEXT,
+         result_ok INTEGER,
+         result_detail TEXT
+       )`,
+      `CREATE INDEX IF NOT EXISTS idx_agent_actions_host ON agent_actions(host, state)`,
+      `CREATE TABLE IF NOT EXISTS action_audit (
+         id INTEGER PRIMARY KEY AUTOINCREMENT,
+         action_id INTEGER,
+         host TEXT NOT NULL,
+         actor TEXT NOT NULL,
+         event TEXT NOT NULL,
+         detail TEXT,
+         at TEXT NOT NULL
+       )`,
+      `CREATE TABLE IF NOT EXISTS agent_frames (
+         host TEXT PRIMARY KEY,
+         received_at TEXT NOT NULL,
+         bytes INTEGER NOT NULL,
+         png BLOB NOT NULL
+       )`,
+      // The policy each host reports, so the UI can show what it will accept.
+      `ALTER TABLE agent_snapshots ADD COLUMN actions_json TEXT`,
+    ],
+  },
+
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;

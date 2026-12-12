@@ -521,6 +521,7 @@ prints the interface URLs and a warning when TLS is not configured.
 | **Standards** | analyst/auditor | CIS / NIST 800-53 / ISO 27001 / PCI-DSS coverage matrix |
 | **ATT&CK Coverage** | analyst | Techniques the fleet's checks actually observed, per tactic, plus unmapped checks |
 | **Attack Surface** | sysadmin | Listening services, local accounts and service counts per host, with deltas vs the previous scan |
+| **Remote Actions** | super_admin | Queue an action, approve it with a second pair of eyes, watch the audited result; the host refuses anything its `actions.json` omits |
 | **Asset Inventory** | sysadmin | Continuous hardware/software/network/posture record pushed by the installed `hbs-agent` service, with capability reasons and snapshot deltas |
 | **Treatment** | auditor | State board (open/accepted_risk/false_positive/remediated) with history |
 | **Admin → Hosting** | super_admin | Bind address, port and TLS; saves to the sealed config and flags the restart |
@@ -809,9 +810,12 @@ malicious, and it costs nothing because the logic is public anyway.
   Pushes can be **sealed**: `hbs-agent --seal-gen` prints the dashboard secret and
   the agent's public key, and `--seal-key` then ships the token and the inventory
   as one X25519 + HKDF-SHA256 + AES-256-GCM envelope, so a passive observer on a
-  plain hop sees neither. Remote actions and screen sharing are intentionally not
-  implemented - they are write paths that need per-action authorisation and audit
-  first. See [`docs/asset-management.md`](docs/asset-management.md).
+  plain hop sees neither. Remote actions are a closed, deny-by-default vocabulary
+  (`service.start|stop|restart`, `file.quarantine`, `screen.frame`) gated by the
+  host's own `actions.json`, approved by a second super admin, sealed to the agent
+  key, single-use and audited on both ends; screen capture is one audited frame per
+  request, served from `GET /api/agent/assets/:host/screen`. See
+  [`docs/asset-management.md`](docs/asset-management.md).
 
 ---
 

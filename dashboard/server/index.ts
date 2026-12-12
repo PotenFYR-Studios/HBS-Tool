@@ -21,6 +21,7 @@ import { registerSlaRoutes } from "./sla";
 import { registerAttackRoutes } from "./attack";
 import { registerInventoryRoutes } from "./inventory";
 import { registerAgentAssetRoutes, registerAgentIngestRoute } from "./agent-assets";
+import { registerAgentActionRoutes } from "./agent-actions";
 import { reportEvents } from "./sse";
 import { streamSSE } from "hono/streaming";
 
@@ -321,6 +322,8 @@ registerAttackRoutes(app, db, campaignAuth);
 registerInventoryRoutes(app, db, campaignAuth);
 // Asset agent read views (session-gated; the push route is registered above).
 registerAgentAssetRoutes(app, db, campaignAuth);
+// Remote actions: queue, approve, audit, and the latest captured frame.
+registerAgentActionRoutes(app, db, campaignAuth);
 // API tokens for CI uploads: mint/list/revoke (super_admin) — the tokens
 // authenticate POST /api/ingest alongside campaign push tokens.
 registerApiTokenRoutes(app, db, campaignAuth);

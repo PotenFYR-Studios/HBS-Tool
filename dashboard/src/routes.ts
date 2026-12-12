@@ -29,6 +29,7 @@ export type RouteKey =
   /** Deep-linked report comparison; not in the sidebar. */
   | "compare"
   | "assets"
+  | "actions"
   | "treatment"
   | "telemetry"
   | "standards"
@@ -146,6 +147,14 @@ export const NAV_ITEMS: NavItem[] = [
     group: "analyze",
     description: "Listening services, accounts, and exposure with deltas per host",
     keywords: ["surface", "ports", "listening", "exposure", "accounts", "inventory", "delta"],
+  },
+  {
+    key: "actions",
+    label: "Remote Actions",
+    icon: Wrench,
+    group: "operate",
+    description: "Queue an action, approve it with a second pair of eyes, and follow the audited result",
+    keywords: ["actions", "remote", "service", "quarantine", "screen", "approve", "respond"],
   },
   {
     key: "assets",

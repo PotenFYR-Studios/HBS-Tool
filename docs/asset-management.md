@@ -479,9 +479,32 @@ Decisions worth recording:
 Every domain still reports a capability, a truncation flag and a reason when it
 cannot be read. `denied`/`unavailable` is a finding, never an empty list.
 
-Still deliberately absent: **remote actions** (service/file/software changes),
-**screen sharing**, and **GPO preference detail beyond `gpresult`**. The first two
-are write paths: they need per-action authorisation, an audit trail on both ends
-and a UI before any code ships, and the client's stated requirement is read-only
-today. They are not stubbed or half-wired here - there is no code that could
-perform them.
+### Actions and screen capture (implemented)
+
+The write path exists now, but it is a closed vocabulary, not a shell:
+
+| Layer | Rule |
+| --- | --- |
+| Vocabulary | `service.start`, `service.stop`, `service.restart`, `file.quarantine`, `screen.frame`. `Action` is an enum; there is no "run this command" variant and no path from the network into `Command::new` outside those shapes. |
+| Host policy | `<data-dir>/actions.json` must list the action, and for services the exact unit. No file = nothing allowed, reported as `denied`. |
+| Approval | Queued in the dashboard, then approved by a super admin. With more than one super admin the approver must differ from the requester (two-person rule); with exactly one, self-approval is allowed and audited as `approved_self_single_admin`. |
+| Transport | The command block is sealed to the agent's own X25519 key (`identity.json`), only on the sealed channel. A plain push never carries an instruction. |
+| One shot | Nonce minted at approval (recorded by the agent in `nonces.json`, replay refused) and a 10-minute `notAfter`; a command the agent never reports back on is marked failed after 15 minutes. |
+| Audit | `action_audit` in the dashboard (requested / approved / dispatched / succeeded / failed / rejected) **and** `<data-dir>/actions.log` on the host, written before the result leaves. |
+
+Screen sharing is a sequence of `screen.frame` actions, not a stream: each frame is
+one approved, audited request. Linux captures through `grim` (Wayland) or
+ImageMagick `import` (X11); Windows captures the virtual screen through a fixed
+PowerShell/System.Drawing script. The frame travels back base64 in the result (4 MB
+cap), is stored once per host and served as `image/png` from
+`GET /api/agent/assets/:host/screen`.
+
+Verified end to end with a real agent: request -> approve -> sealed dispatch ->
+`grim` shim capture -> local audit (`100 bytes PNG`) -> result reported ->
+`#2 screen.frame done` -> the dashboard served a PNG **byte-identical** to the
+captured frame. A command whose action the agent's own policy omits reports
+`failed` with that reason instead of being silently dropped.
+
+Still absent by design: **GPO preference detail beyond `gpresult`**, and any action
+outside the five above (software removal, shell, file deletion - quarantine is
+reversible on purpose).

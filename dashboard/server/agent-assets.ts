@@ -3,6 +3,7 @@ import type { Hono, MiddlewareHandler } from "hono";
 import { createHash } from "node:crypto";
 import { resolveApiToken, touchApiToken } from "./api-tokens";
 import { SealError, isSealedEnvelope, loadSealKey, openEnvelope } from "./seal";
+import { applyResults, dispatchForHost, upsertAgentKey, type ActionResult } from "./agent-actions";
 
 // Asset-agent ingest and read API.
 //
@@ -25,8 +26,19 @@ export const MAX_AGENT_DOC_BYTES = 16 * 1024 * 1024;
 export const AGENT_RETENTION_PER_HOST = 288;
 
 export type AgentPush = {
-  agent: { host: string; version?: string | null; seq: number; collectedAt?: string | null };
+  agent: {
+    host: string;
+    version?: string | null;
+    seq: number;
+    collectedAt?: string | null;
+    /** X25519 public key, so commands can be sealed for this host. */
+    pubkey?: string | null;
+  };
   assets: Record<string, unknown>;
+  /** What this host's `actions.json` permits; advisory, the agent enforces it. */
+  policy?: Record<string, unknown> | null;
+  /** Outcomes of the previous command batch. */
+  results: ActionResult[];
 };
 
 export type AgentSnapshotRow = {
@@ -92,8 +104,13 @@ export function parseAgentPush(body: unknown): { ok: true; push: AgentPush } | {
         version: typeof agent.version === "string" ? agent.version : null,
         seq,
         collectedAt: typeof agent.collectedAt === "string" ? agent.collectedAt : null,
+        pubkey: typeof agent.pubkey === "string" && agent.pubkey.trim() ? agent.pubkey.trim() : null,
       },
       assets,
+      policy: isRecord(body.actions) ? body.actions : null,
+      results: Array.isArray(body.actionResults)
+        ? (body.actionResults.filter((item) => isRecord(item)) as ActionResult[])
+        : [],
     },
   };
 }
@@ -139,8 +156,8 @@ export function storeAgentSnapshot(db: Database, push: AgentPush, now: number = 
   }
 
   db.query(
-    `INSERT INTO agent_snapshots (host, agent_version, seq, collected_at, received_at, doc_sha256, doc_json)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO agent_snapshots (host, agent_version, seq, collected_at, received_at, doc_sha256, doc_json, actions_json)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     push.agent.host,
     push.agent.version ?? null,
@@ -149,6 +166,7 @@ export function storeAgentSnapshot(db: Database, push: AgentPush, now: number = 
     receivedAt,
     hash,
     docJson,
+    push.policy ? JSON.stringify(push.policy) : null,
   );
   prune(db, push.agent.host);
   return { ok: true, duplicate: false, host: push.agent.host, seq: push.agent.seq };
@@ -252,7 +270,9 @@ export function registerAgentIngestRoute(app: Hono<any>, db: Database): void {
     //     `{token, snapshot}`, so a passive observer sees neither the credential
     //     nor the inventory.
     let token = "";
+    let sealed = false;
     if (isSealedEnvelope(body)) {
+      sealed = true;
       const secret = loadSealKey();
       if (!secret) {
         return c.json(
@@ -304,7 +324,30 @@ export function registerAgentIngestRoute(app: Hono<any>, db: Database): void {
     const stored = storeAgentSnapshot(db, parsed.push);
     if (!stored.ok) return c.json({ ok: false, code: stored.code, error: stored.error }, stored.status as 400 | 409);
     touchApiToken(db, apiToken.id);
-    return c.json({ ok: true, duplicate: stored.duplicate, host: stored.host, seq: stored.seq }, stored.duplicate ? 200 : 201);
+
+    // Actions: learn the host key, apply the previous batch's outcomes, and hand
+    // out whatever was approved since. Commands only travel sealed - a plain push
+    // has no confidentiality, so it never carries an instruction to change a host.
+    let commands: unknown = null;
+    if (sealed && parsed.push.agent.pubkey) {
+      upsertAgentKey(db, stored.host, parsed.push.agent.pubkey);
+      if (parsed.push.results.length > 0) {
+        applyResults(db, stored.host, parsed.push.results);
+      }
+      const dispatch = dispatchForHost(db, stored.host);
+      if (dispatch) commands = dispatch.sealed;
+    }
+
+    return c.json(
+      {
+        ok: true,
+        duplicate: stored.duplicate,
+        host: stored.host,
+        seq: stored.seq,
+        ...(commands ? { commands } : {}),
+      },
+      stored.duplicate ? 200 : 201,
+    );
   });
 }
 
