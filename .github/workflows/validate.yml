@@ -229,6 +229,8 @@ jobs:
       - run: cargo fmt --all -- --check
       - run: cargo clippy --all-targets
       - run: cargo test
+      # `cargo test` builds the test harness, not necessarily target/debug/hbs-agent.
+      - run: cargo build
       - name: Smoke run (one snapshot, no service install)
         run: |
           ./target/debug/hbs-agent --once --detail full --data-dir "$RUNNER_TEMP/hbs-agent" --print > snapshot.json
