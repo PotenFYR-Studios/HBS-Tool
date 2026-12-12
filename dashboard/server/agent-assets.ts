@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 import type { Hono, MiddlewareHandler } from "hono";
 import { createHash } from "node:crypto";
 import { resolveApiToken, touchApiToken } from "./api-tokens";
+import { SealError, isSealedEnvelope, loadSealKey, openEnvelope } from "./seal";
 
 // Asset-agent ingest and read API.
 //
@@ -234,16 +235,6 @@ export type AgentAssetAuth = { requireRole: (...roles: string[]) => MiddlewareHa
  */
 export function registerAgentIngestRoute(app: Hono<any>, db: Database): void {
   app.post("/api/agent/asset", async (c) => {
-    const header = c.req.header("authorization") ?? "";
-    const token = header.toLowerCase().startsWith("bearer ") ? header.slice(7).trim() : "";
-    if (!token) {
-      return c.json({ ok: false, code: "AUTH_REQUIRED", error: "bearer token required" }, 401);
-    }
-    const apiToken = resolveApiToken(db, token);
-    if (!apiToken) {
-      return c.json({ ok: false, code: "INVALID_TOKEN", error: "token is unknown, revoked or expired" }, 401);
-    }
-
     const raw = await c.req.text();
     if (raw.length > MAX_AGENT_DOC_BYTES) {
       return c.json({ ok: false, code: "PAYLOAD_TOO_LARGE", error: `snapshot exceeds ${MAX_AGENT_DOC_BYTES} bytes` }, 413);
@@ -253,6 +244,59 @@ export function registerAgentIngestRoute(app: Hono<any>, db: Database): void {
       body = JSON.parse(raw);
     } catch {
       return c.json({ ok: false, code: "INVALID_JSON", error: "body is not valid JSON" }, 400);
+    }
+
+    // Two accepted shapes on one route:
+    //   * plain - `Authorization: Bearer <token>` and the snapshot as the body;
+    //   * sealed - an X25519+AES-256-GCM envelope whose plaintext is
+    //     `{token, snapshot}`, so a passive observer sees neither the credential
+    //     nor the inventory.
+    let token = "";
+    if (isSealedEnvelope(body)) {
+      const secret = loadSealKey();
+      if (!secret) {
+        return c.json(
+          {
+            ok: false,
+            code: "SEAL_NOT_CONFIGURED",
+            error: "this dashboard has no HBS_SEAL_KEY; send a plain bearer-token push instead",
+          },
+          503,
+        );
+      }
+      let plaintext: Buffer;
+      try {
+        plaintext = openEnvelope(body, secret);
+      } catch (error) {
+        const message = error instanceof SealError ? error.message : "sealed payload rejected";
+        return c.json({ ok: false, code: "SEAL_INVALID", error: message }, 400);
+      }
+      let inner: unknown;
+      try {
+        inner = JSON.parse(plaintext.toString("utf8"));
+      } catch {
+        return c.json({ ok: false, code: "SEAL_INVALID", error: "sealed payload is not JSON" }, 400);
+      }
+      if (typeof inner !== "object" || inner === null) {
+        return c.json({ ok: false, code: "SEAL_INVALID", error: "sealed payload has no token" }, 400);
+      }
+      const sealedToken = (inner as { token?: unknown }).token;
+      token = typeof sealedToken === "string" ? sealedToken.trim() : "";
+      if (!token) {
+        return c.json({ ok: false, code: "AUTH_REQUIRED", error: "sealed payload carries no token" }, 401);
+      }
+      body = (inner as { snapshot?: unknown }).snapshot;
+    } else {
+      const header = c.req.header("authorization") ?? "";
+      token = header.toLowerCase().startsWith("bearer ") ? header.slice(7).trim() : "";
+      if (!token) {
+        return c.json({ ok: false, code: "AUTH_REQUIRED", error: "bearer token required" }, 401);
+      }
+    }
+
+    const apiToken = resolveApiToken(db, token);
+    if (!apiToken) {
+      return c.json({ ok: false, code: "INVALID_TOKEN", error: "token is unknown, revoked or expired" }, 401);
     }
     const parsed = parseAgentPush(body);
     if (!parsed.ok) return c.json({ ok: false, code: "INVALID_SNAPSHOT", error: parsed.error }, 400);

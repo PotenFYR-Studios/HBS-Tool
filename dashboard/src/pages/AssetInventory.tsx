@@ -75,6 +75,18 @@ function asRecord(value: unknown): Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
 }
 
+/** Linux emits an array of listeners, Windows emits `{listening, established_sample}`. */
+function listenersOf(snapshot: Snapshot): unknown {
+  const value = snapshot.listeners;
+  return Array.isArray(value) ? value : asRecord(value).listening;
+}
+
+/** `derivers` differ by platform: kernel modules on Linux, driverquery on Windows. */
+function driversOf(snapshot: Snapshot): unknown {
+  const value = asRecord(snapshot.drivers);
+  return value.modules ?? value.drivers;
+}
+
 function age(seconds: number): string {
   if (seconds < 90) return `${seconds}s ago`;
   if (seconds < 5400) return `${Math.round(seconds / 60)}m ago`;
@@ -381,7 +393,7 @@ export function AssetInventory() {
             />
             <RowTable
               title="Listening services"
-              value={current.listeners}
+              value={listenersOf(current)}
               columns={[
                 { key: "proto", header: "Proto" },
                 { key: "port", header: "Port" },
@@ -436,6 +448,65 @@ export function AssetInventory() {
                 { key: "installed_on", header: "Installed" },
               ]}
             />
+
+            <RowTable
+              title="Scheduled tasks"
+              value={current.tasks}
+              columns={[
+                { key: "unit", header: "Unit" },
+                { key: "name", header: "Task" },
+                { key: "kind", header: "Kind" },
+                { key: "schedule", header: "Schedule" },
+                { key: "action", header: "Action" },
+                { key: "command", header: "Command" },
+              ]}
+            />
+            <RowTable
+              title="Established connections"
+              value={
+                Array.isArray(current.connections)
+                  ? current.connections
+                  : asRecord(current.listeners).established_sample
+              }
+              columns={[
+                { key: "proto", header: "Proto" },
+                { key: "peer", header: "Peer" },
+                { key: "state", header: "State" },
+              ]}
+            />
+            <RowTable
+              title="Drivers / kernel modules"
+              value={driversOf(current)}
+              columns={[
+                { key: "name", header: "Name" },
+                { key: "module_name", header: "Module" },
+                { key: "size_bytes", header: "Size" },
+                { key: "state", header: "State" },
+                { key: "start_mode", header: "Start" },
+              ]}
+            />
+            <RowTable
+              title="Passwordless sudo"
+              value={asRecord(current.policies).sudoers_nopasswd}
+              columns={[
+                { key: "principal", header: "Principal" },
+                { key: "source", header: "Source" },
+                { key: "rule", header: "Rule" },
+              ]}
+            />
+            <DomainBlock title="Policy (sshd + sysctl)" value={asRecord(current.policies).sshd ? { sshd: asRecord(current.policies).sshd, sysctl: asRecord(current.policies).sysctl } : null} />
+            <RowTable
+              title="Pending updates"
+              value={asRecord(current.updates).pending}
+              columns={[
+                { key: "name", header: "Package" },
+                { key: "current", header: "Current" },
+                { key: "available", header: "Available" },
+              ]}
+            />
+            <DomainBlock title="Directory service (AD)" value={current.ad} />
+            <DomainBlock title="Group Policy (applied)" value={asRecord(current.gpo).applied ? current.gpo : null} />
+            <DomainBlock title="DLP control" value={current.dlp} />
           </div>
         ) : null}
       </Modal>

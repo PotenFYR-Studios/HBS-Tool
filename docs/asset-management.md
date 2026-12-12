@@ -407,7 +407,9 @@ tables, feature flag in the dashboard).
    capabilities ship inert, need an install-time opt-in *and* a per-action
    authorization from the dashboard, are fully audited, and are revocable per
    host. The daily behaviour of a default install stays read-only.
-2. **Transport: TLS 1.3 + Noise XX + sealed envelope** (§6). No custom crypto.
+2. **Transport: sealed envelope (implemented)** - X25519 + HKDF-SHA256 +
+   AES-256-GCM, token carried inside the ciphertext. See §9 for what replaced
+   the planned Noise XX and why.
    Traffic stays allow-listable for the client SOC; confidentiality comes from
    the two inner layers.
 3. **Data envelope:** default `--asset-detail=full` (the client asked for
@@ -422,3 +424,64 @@ tables, feature flag in the dashboard).
    included**. The collector never depends on RSAT: GPO/RSoP comes from
    `root\rsop` WMI, accounts from NetAPI, hardware/OS from CIM, and every field
    has a registry/file fallback.
+
+## 9. What this build actually implements
+
+### Transport (was §6, "TLS 1.3 + Noise XX + sealed envelope")
+
+Shipped as a **sealed envelope**, not Noise XX:
+
+| Layer | What it does | Where |
+| --- | --- | --- |
+| TLS (deployment) | transport confidentiality + server authentication, terminated by the customer's proxy | operator |
+| Sealed envelope | X25519 ephemeral ECDH to the dashboard's static key, HKDF-SHA256 (salt = `epk‖recipient`, info = `hbs-agent/1`), AES-256-GCM with a 12-byte random nonce and the protocol label as AAD | `agent/src/seal.rs`, `dashboard/server/seal.ts` |
+| Bearer token | API token, now **inside** the ciphertext | `dashboard/server/api-tokens.ts` |
+
+Decisions worth recording:
+
+* **Noise XX was dropped** because it buys mutual authentication and rekeying that
+  this hop does not need: the agent is not accepting anything back, the token is
+  the authorisation, and the dashboard is deployed behind a proxy the customer
+  controls. Hand-rolling an interactive handshake would be *more* code to get
+  wrong, not less.
+* **AES-256-GCM, not ChaCha20-Poly1305**: Bun's bundled OpenSSL exposes no
+  `chacha20-poly1305` cipher through `node:crypto`, and the dashboard is the
+  reader. Both are AEAD with the same guarantees; GCM is also hardware-accelerated
+  on the server.
+* **One route, two shapes**: `POST /api/agent/asset` accepts a plain bearer push
+  (`Authorization: Bearer …`) or a sealed body (`{"sealed":1,…}`, token inside).
+  That keeps `--endpoint` a single URL and lets a host be migrated without
+  reconfiguring the dashboard.
+* **Key handling**: `hbs-agent --seal-gen` prints `HBS_SEAL_KEY=<secret>` (dashboard)
+  and the matching public key (each agent, via `--seal-key` or `--seal-key <file>`).
+  The dashboard reads `HBS_SEAL_KEY` or `HBS_SEAL_KEY_FILE`; with neither set, a
+  sealed push is answered `503 SEAL_NOT_CONFIGURED` and the plain path still works.
+* **Verified on the wire**, not just in unit tests: a capture server recorded a
+  real sealed push and found no `hbs_pat_` token, no `Authorization` header and no
+  inventory keys in the body (44 KB of ciphertext for a `summary` snapshot). The
+  shared test vector in `seal_vector()` / `seal.test.ts` is decrypted by the Bun
+  side from ciphertext produced by Rust, so the two implementations cannot drift.
+
+### Domains (was the P1 row)
+
+| Domain | Linux | Windows |
+| --- | --- | --- |
+| `tasks` | `systemctl list-timers --all` + `/etc/crontab`, `/etc/cron.d`, cron spools, hourly/daily drop-ins | `Get-ScheduledTask` (name, path, state, author, action) |
+| `connections` | `ss -tun state established` | `netstat -ano` ESTABLISHED rows |
+| `listeners` | `ss -tulpn` (already) | `netstat -ano` LISTENING + UDP bound sockets |
+| `drivers` | `/proc/modules` (size, refcount, deps, state) | `driverquery /v /fo csv` |
+| `policies` | `sshd_config` (first value wins, stops at `Match`), `sudoers` NOPASSWD, six sysctls | `not_applicable` (policy is reported as `gpo`) |
+| `updates` | `pacman -Qu`; APT/DNF report why they are not queried | `not_applicable` (patches are installed-only, via `Get-HotFix`) |
+| `gpo` | `not_applicable` | `gpresult /r /scope computer`: domain, last applied, applied-from, applied + filtered-out objects |
+| `ad` | sssd domains/services, Kerberos default realm, winbind | `Win32_ComputerSystem`: domain, part-of-domain, role |
+| `dlp` | fapolicyd presence + permissive/integrity config | MDE sensor state + Defender policy keys |
+
+Every domain still reports a capability, a truncation flag and a reason when it
+cannot be read. `denied`/`unavailable` is a finding, never an empty list.
+
+Still deliberately absent: **remote actions** (service/file/software changes),
+**screen sharing**, and **GPO preference detail beyond `gpresult`**. The first two
+are write paths: they need per-action authorisation, an audit trail on both ends
+and a UI before any code ships, and the client's stated requirement is read-only
+today. They are not stubbed or half-wired here - there is no code that could
+perform them.

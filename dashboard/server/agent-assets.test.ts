@@ -3,6 +3,7 @@ import { Hono } from "hono";
 import type { MiddlewareHandler } from "hono";
 import { openDb, runMigrations } from "./db";
 import { mintApiToken, revokeApiToken } from "./api-tokens";
+import { generateSealKeypair, parseSealKey, resetSealKeyCache, sealEnvelope } from "./seal";
 import {
   AGENT_RETENTION_PER_HOST,
   MAX_AGENT_DOC_BYTES,
@@ -216,6 +217,87 @@ describe("agent read API", () => {
     expect(host?.host).toBe("old-host");
     expect(host?.stale).toBe(true);
     expect(host?.ageSeconds).toBeGreaterThan(3500);
+    db.close();
+  });
+});
+
+describe("sealed agent push", () => {
+  const sealed = (token: string, payload: unknown, pair: { public: string }) =>
+    sealEnvelope(
+      Buffer.from(JSON.stringify({ token, snapshot: payload })),
+      parseSealKey(pair.public),
+    );
+
+  it("authenticates from inside the ciphertext and stores the snapshot", async () => {
+    const { db, app, token } = harness();
+    const pair = generateSealKeypair();
+    process.env.HBS_SEAL_KEY = pair.secret;
+    resetSealKeyCache();
+    try {
+      const response = await app.request("/api/agent/asset", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(sealed(token, snapshot("sealed-01", 1), pair)),
+      });
+      expect(response.status).toBe(201);
+      expect(await response.json()).toMatchObject({ ok: true, host: "sealed-01", seq: 1, duplicate: false });
+      const row = db.query("SELECT host, seq FROM agent_snapshots").get();
+      expect(row).toEqual({ host: "sealed-01", seq: 1 });
+    } finally {
+      delete process.env.HBS_SEAL_KEY;
+      resetSealKeyCache();
+      db.close();
+    }
+  });
+
+  it("rejects a tampered envelope, an unknown inner token and a key-less dashboard", async () => {
+    const { db, app, token } = harness();
+    const pair = generateSealKeypair();
+    process.env.HBS_SEAL_KEY = pair.secret;
+    resetSealKeyCache();
+    try {
+      const envelope = sealed(token, snapshot("sealed-01", 1), pair);
+      const tampered = { ...envelope, ct: envelope.ct.slice(0, -4) + (envelope.ct.endsWith("AAAA") ? "BBBB" : "AAAA") };
+      const bad = await app.request("/api/agent/asset", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(tampered),
+      });
+      expect(bad.status).toBe(400);
+      expect(((await bad.json()) as { code: string }).code).toBe("SEAL_INVALID");
+
+      const unknown = await app.request("/api/agent/asset", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(sealed("hbs_pat_nope", snapshot("sealed-02", 1), pair)),
+      });
+      expect(unknown.status).toBe(401);
+      expect(((await unknown.json()) as { code: string }).code).toBe("INVALID_TOKEN");
+
+      delete process.env.HBS_SEAL_KEY;
+      resetSealKeyCache();
+      const unconfigured = await app.request("/api/agent/asset", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(sealed(token, snapshot("sealed-03", 1), pair)),
+      });
+      expect(unconfigured.status).toBe(503);
+      expect(((await unconfigured.json()) as { code: string }).code).toBe("SEAL_NOT_CONFIGURED");
+    } finally {
+      delete process.env.HBS_SEAL_KEY;
+      resetSealKeyCache();
+      db.close();
+    }
+  });
+
+  it("keeps the plain bearer path working next to the sealed one", async () => {
+    const { db, app, token } = harness();
+    const response = await app.request("/api/agent/asset", {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+      body: JSON.stringify(snapshot("plain-01", 1)),
+    });
+    expect(response.status).toBe(201);
     db.close();
   });
 });

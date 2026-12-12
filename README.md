@@ -801,10 +801,17 @@ malicious, and it costs nothing because the logic is public anyway.
   to `/api/agent/asset` with an API token. Built: hardware, OS + hotfixes,
   volumes, adapters and traffic counters, services, listeners, accounts,
   packages, Defender/firewall posture (Windows) and SELinux/AppArmor/auditd/LUKS
-  (Linux), with per-domain capabilities, truncation flags and the Asset
-  Inventory page. Still P1: GPO/RSoP, DLP, drivers, scheduled tasks, Windows
-  listeners, and the TLS+Noise channel with the capability envelope for future
-  actions. See [`docs/asset-management.md`](docs/asset-management.md).
+  (Linux), scheduled work (timers, cron, `Get-ScheduledTask`), established
+  connections, kernel modules/`driverquery`, local policy (sshd, sudoers, sysctl),
+  pending updates, directory-service membership (`sssd`/Kerberos/`Win32_ComputerSystem`),
+  applied Group Policy (`gpresult /r`) and the DLP control (fapolicyd / MDE sensor),
+  with per-domain capabilities, truncation flags and the Asset Inventory page.
+  Pushes can be **sealed**: `hbs-agent --seal-gen` prints the dashboard secret and
+  the agent's public key, and `--seal-key` then ships the token and the inventory
+  as one X25519 + HKDF-SHA256 + AES-256-GCM envelope, so a passive observer on a
+  plain hop sees neither. Remote actions and screen sharing are intentionally not
+  implemented - they are write paths that need per-action authorisation and audit
+  first. See [`docs/asset-management.md`](docs/asset-management.md).
 
 ---
 
