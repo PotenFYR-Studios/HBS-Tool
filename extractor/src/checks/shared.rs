@@ -468,7 +468,7 @@ fn installed_packages(ctx: &mut ScanContext) -> CheckOutcome {
             let count = out.lines().filter(|l| !l.trim().is_empty()).count();
             log.push(FallbackAttempt {
                 source: label.into(),
-                outcome: format!("{count} packages").into(),
+                outcome: format!("{count} packages"),
             });
             let sample: Vec<&str> = out.lines().take(20).collect();
             return inv_ok_logged(
@@ -500,7 +500,7 @@ fn installed_packages(ctx: &mut ScanContext) -> CheckOutcome {
             let count = out.lines().filter(|l| !l.trim().is_empty()).count();
             log.push(FallbackAttempt {
                 source: "Get-CimInstance Win32_Product".into(),
-                outcome: format!("{count} packages").into(),
+                outcome: format!("{count} packages"),
             });
             let sample: Vec<&str> = out.lines().take(20).collect();
             return inv_ok_logged(
@@ -703,7 +703,7 @@ fn users_groups(ctx: &mut ScanContext) -> CheckOutcome {
             let count = out.lines().filter(|l| !l.trim().is_empty()).count();
             log.push(FallbackAttempt {
                 source: label.into(),
-                outcome: format!("{count} entries").into(),
+                outcome: format!("{count} entries"),
             });
             let sample: Vec<&str> = out.lines().take(30).collect();
             return inv_ok_logged(
@@ -838,7 +838,7 @@ fn scheduled_tasks(ctx: &mut ScanContext) -> CheckOutcome {
     } else if let Some(out) = ctx.cmd("schtasks", &["/query", "/fo", "csv", "/v"]) {
         log.push(FallbackAttempt {
             source: "schtasks /query".into(),
-            outcome: format!("{} lines", out.lines().count()).into(),
+            outcome: format!("{} lines", out.lines().count()),
         });
         let count = out.lines().count().saturating_sub(1);
         return inv_ok(
@@ -878,7 +878,7 @@ fn autoruns(ctx: &mut ScanContext) -> CheckOutcome {
         ] {
             if let Some(out) = ctx.cmd("reg", &["query", key]) {
                 log.push(FallbackAttempt {
-                    source: format!("reg query {key}").into(),
+                    source: format!("reg query {key}"),
                     outcome: "read".into(),
                 });
                 let vals = out.lines().filter(|l| l.contains("REG_")).count();
@@ -1355,7 +1355,7 @@ fn firewall_profile(ctx: &mut ScanContext) -> CheckOutcome {
         for svc in ["firewalld", "ufw", "nftables"] {
             if let Some(out) = ctx.cmd("systemctl", &["is-active", svc]) {
                 log.push(FallbackAttempt {
-                    source: format!("systemctl is-active {svc}").into(),
+                    source: format!("systemctl is-active {svc}"),
                     outcome: out.clone(),
                 });
                 if out.contains("active") {
@@ -1451,7 +1451,7 @@ fn edr_presence(ctx: &mut ScanContext) -> CheckOutcome {
             if let Some(out) = ctx.cmd("systemctl", &["is-active", svc]) {
                 if out.contains("active") {
                     log.push(FallbackAttempt {
-                        source: format!("systemctl {svc}").into(),
+                        source: format!("systemctl {svc}"),
                         outcome: "active".into(),
                     });
                     return inv_ok(
@@ -1562,7 +1562,7 @@ fn locale_tz(ctx: &mut ScanContext) -> CheckOutcome {
     if let Some(tz) = ctx.read("/etc/timezone") {
         parts.push(format!("tz={}", tz.trim()));
     }
-    if let Some(l) = std::env::var("LANG").ok() {
+    if let Ok(l) = std::env::var("LANG") {
         parts.push(format!("LANG={l}"));
     }
     if !linux_only(ctx) {

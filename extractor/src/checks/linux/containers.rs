@@ -290,7 +290,7 @@ fn daemon_privileged(ctx: &mut ScanContext) -> CheckOutcome {
         let insecure = conf.contains("\"privileged\"") || conf.contains("\"insecure-registries\"");
         if insecure {
             nok(
-                format!("daemon.json contains insecure options"),
+                "daemon.json contains insecure options".to_string(),
                 "/etc/docker/daemon.json".into(),
                 "cat /etc/docker/daemon.json".into(),
             )

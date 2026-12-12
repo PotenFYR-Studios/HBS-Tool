@@ -70,7 +70,7 @@ fn linux_metadata_from_fixtures() {
     );
     assert_eq!(m["kernel"], "6.8.0-49-generic");
     assert_eq!(m["os_name"], "Ubuntu");
-    assert_eq!(m["uptime_seconds"].as_u64().unwrap() > 0, true);
+    assert!(m["uptime_seconds"].as_u64().unwrap() > 0);
     assert!(m["memory_mb"].as_u64().unwrap() > 0);
     let users = m["users"].as_array().unwrap();
     assert!(users
@@ -89,7 +89,7 @@ fn linux_metadata_from_fixtures() {
         gpu_name.contains("NVIDIA") && gpu_name.contains("A10G"),
         "gpu name: {gpu_name}"
     );
-    assert!(m["gpu"].as_array().unwrap().len() >= 1);
+    assert!(!m["gpu"].as_array().unwrap().is_empty());
     assert_eq!(m["cpu"]["cores"], 8);
     assert_eq!(
         m["cpu"]["model"],
@@ -185,11 +185,11 @@ fn primary_absent_resolves_via_fallback_and_records_both() {
     assert_eq!(m["hostname"], "fallbackhost");
     let sources = attempt_sources(&m, "hostname");
     assert!(
-        sources.iter().any(|s| *s == "/etc/hostname"),
+        sources.contains(&"/etc/hostname"),
         "primary attempt missing: {sources:?}"
     );
     assert!(
-        sources.iter().any(|s| *s == "/proc/sys/kernel/hostname"),
+        sources.contains(&"/proc/sys/kernel/hostname"),
         "fallback attempt missing: {sources:?}"
     );
     let _ = std::fs::remove_dir_all(&root);

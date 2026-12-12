@@ -170,9 +170,7 @@ fn firewall_rule_parser_flags_inbound_user_path_program() {
 
     let responses: &'static [(&'static str, Option<&'static str>)] = &[(
         "netsh advfirewall firewall show rule name=all",
-        Some(concat!(
-            "Rule Name: Bad\nEnabled: Yes\nDirection: In\nAction: Allow\nProgram: C:\\Temp\\evil.exe\n",
-        )),
+        Some("Rule Name: Bad\nEnabled: Yes\nDirection: In\nAction: Allow\nProgram: C:\\Temp\\evil.exe\n"),
     )];
     let mut ctx = windows_ctx(injector(responses));
     assert_eq!(run_one(&mut ctx, "WIN-TH-021").status, Status::NonCompliant);

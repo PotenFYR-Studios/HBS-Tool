@@ -305,7 +305,7 @@ fn startup_inventory(ctx: &mut ScanContext) -> CheckOutcome {
     };
     // ACL read is best-effort: unreadable ACL still leaves the inventory.
     if let Some(sddl) = ps_get_acl(ctx, &folder, &mut attempts) {
-        let world = parse_sddl(&sddl).map_or(false, |a| a.has_world_write);
+        let world = parse_sddl(&sddl).is_some_and(|a| a.has_world_write);
         let mut outcome = ok(
             format!("startup folder {folder}; world-writable: {world}; SDDL: {sddl}"),
             format!("folder:{folder}"),

@@ -339,7 +339,7 @@ pub fn allowed(program: &str, args: &[&str]) -> bool {
     // `/s <host>` selects a remote system for `systeminfo`, `driverquery`,
     // and `schtasks`; `reg query /s` instead recurses subkeys locally, so
     // the switch is only remote for programs other than `reg`.
-    if program != "reg" && args.iter().any(|a| *a == "/s") {
+    if program != "reg" && args.contains(&"/s") {
         return false;
     }
     match program {
@@ -394,9 +394,9 @@ fn has_remote_target(arg: &str) -> bool {
     let bytes = arg.as_bytes();
     bytes.iter().enumerate().any(|(i, b)| {
         *b == b'@'
-            && bytes.get(i + 1).map_or(false, |n| {
-                n.is_ascii_alphanumeric() || *n == b'[' || *n == b'.'
-            })
+            && bytes
+                .get(i + 1)
+                .is_some_and(|n| n.is_ascii_alphanumeric() || *n == b'[' || *n == b'.')
     })
 }
 

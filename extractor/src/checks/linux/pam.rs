@@ -358,7 +358,7 @@ fn pam_remember(ctx: &mut ScanContext) -> CheckOutcome {
                 .find(|l| l.contains("pam_pwhistory") || l.contains("remember="))
                 .map(|l| (p.clone(), l.trim().to_string()))
         })
-        .last();
+        .next_back();
     let loc = "/etc/pam.d".to_string();
     match best {
         Some((p, line)) => {

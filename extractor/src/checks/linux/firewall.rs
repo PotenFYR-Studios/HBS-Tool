@@ -107,11 +107,11 @@ fn fw_running(ctx: &mut ScanContext) -> CheckOutcome {
     for svc in ["firewalld", "ufw", "nftables"] {
         match ctx.cmd("systemctl", &["is-active", svc]) {
             Some(out) => log.push(FallbackAttempt {
-                source: format!("systemctl is-active {svc}").into(),
+                source: format!("systemctl is-active {svc}"),
                 outcome: out.trim().to_string(),
             }),
             None => log.push(FallbackAttempt {
-                source: format!("systemctl is-active {svc}").into(),
+                source: format!("systemctl is-active {svc}"),
                 outcome: "unavailable".into(),
             }),
         }

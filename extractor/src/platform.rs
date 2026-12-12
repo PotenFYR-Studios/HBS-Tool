@@ -447,7 +447,7 @@ fn detect_environment_linux(probe: &mut impl EnvProbe) -> EnvironmentInfo {
         observed = true;
         let overlay_root = mi.lines().any(|l| {
             let f: Vec<&str> = l.split_whitespace().collect();
-            f.len() >= 7 && f.get(4) == Some(&"/") && f.iter().any(|t| *t == "overlay")
+            f.len() >= 7 && f.get(4) == Some(&"/") && f.contains(&"overlay")
         });
         if overlay_root {
             container.get_or_insert_with(|| "overlay-rootfs".into());

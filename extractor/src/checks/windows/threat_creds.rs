@@ -74,7 +74,7 @@ fn ps_json(
 }
 
 /// JSON array-or-scalar accessor (ConvertTo-Json unwraps singletons).
-fn at<'a>(v: &'a Json, i: usize) -> Option<&'a Json> {
+fn at(v: &Json, i: usize) -> Option<&Json> {
     match v {
         Json::Array(items) => items.get(i),
         Json::Null => None,
@@ -203,7 +203,7 @@ fn cred_guard(ctx: &mut ScanContext) -> CheckOutcome {
     match guard_running(&guard, 1) {
         Some(true) => ok_with(
             "Credential Guard configured and running".into(),
-            format!("cim:Win32_DeviceGuard"),
+            "cim:Win32_DeviceGuard".to_string(),
             GUARD_CMD.into(),
             attempts,
         ),
@@ -619,7 +619,7 @@ fn asr_rule(ctx: &mut ScanContext, guid: &str) -> CheckOutcome {
                 let (Some(id), Some(action)) = (at(ids, i), at(actions, i)) else {
                     continue;
                 };
-                if id.as_str().map_or(false, |s| s.eq_ignore_ascii_case(guid)) {
+                if id.as_str().is_some_and(|s| s.eq_ignore_ascii_case(guid)) {
                     let action = action.as_i64().unwrap_or(0);
                     let mut outcome = if action == 1 {
                         ok(

@@ -350,11 +350,11 @@ fn file_owner_root(ctx: &mut ScanContext, path: &str) -> CheckOutcome {
     }
 }
 
+/// `/etc/shadow` content, or `None` when the host denied the read: an
+/// unprivileged scan legitimately cannot read it, and that is not a
+/// degraded finding by itself.
 fn shadow_text(ctx: &mut ScanContext) -> Option<String> {
-    ctx.read("/etc/shadow").or_else(|| {
-        // unprivileged hosts can't read shadow - that itself is good
-        None
-    })
+    ctx.read("/etc/shadow")
 }
 
 fn shadow_empty_passwords(ctx: &mut ScanContext) -> CheckOutcome {
@@ -673,12 +673,12 @@ fn umask_check(ctx: &mut ScanContext) -> CheckOutcome {
     if let Some(defs) = ctx.read("/etc/login.defs") {
         value = defs.lines().map(str::trim_start).find_map(|l| {
             l.strip_prefix("UMASK")
-                .and_then(|r| r.trim().split_whitespace().next().map(str::to_string))
+                .and_then(|r| r.split_whitespace().next().map(str::to_string))
         });
     }
     let loc = "/etc/login.defs".to_string();
     match value.as_deref() {
-        Some(v @ ("027" | "077" | "022" | "072" | "026" | "017" | "027")) => {
+        Some(v @ ("027" | "077" | "022" | "072" | "026" | "017")) => {
             let strict = v == "027" || v == "077";
             if strict {
                 ok(

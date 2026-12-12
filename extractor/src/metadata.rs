@@ -400,8 +400,7 @@ fn parse_memory(raw: &str) -> MemInfo {
                 if k.trim() != key {
                     return None;
                 }
-                rest.trim()
-                    .split_whitespace()
+                rest.split_whitespace()
                     .next()
                     .and_then(|n| n.parse::<u64>().ok())
                     .map(|kb| kb / 1024)
@@ -1061,7 +1060,7 @@ fn statvfs_mb(_ctx: &ScanContext, mount: &str) -> Value {
             // from a valid NUL-terminated path; single-threaded call.
             (unsafe { libc::statvfs(c.as_ptr(), &mut st) } == 0).then_some(st)
         })
-        .map(|st| json!((st.f_blocks as u64 * st.f_frsize as u64) / (1024 * 1024)))
+        .map(|st| json!((st.f_blocks * st.f_frsize) / (1024 * 1024)))
         .unwrap_or(Value::Null)
 }
 
@@ -1208,7 +1207,7 @@ fn parse_windows_memory(sysinfo: Option<&str>, cim: Option<&Value>) -> MemInfo {
         let find = |needle: &str| -> Option<String> {
             s.lines()
                 .find(|l| l.to_lowercase().contains(needle))
-                .and_then(|l| l.splitn(2, ':').nth(1))
+                .and_then(|l| l.split_once(':').map(|x| x.1))
                 .map(|v| v.trim().to_string())
         };
         m.total = find("total physical memory").and_then(|v| leading_u64(&v));
@@ -1386,7 +1385,7 @@ fn collect_windows(
         sysinfo.as_ref().and_then(|s| {
             s.lines()
                 .find(|l| l.to_lowercase().contains(needle))
-                .and_then(|l| l.splitn(2, ':').nth(1))
+                .and_then(|l| l.split_once(':').map(|x| x.1))
                 .map(|v| v.trim().to_string())
         })
     };

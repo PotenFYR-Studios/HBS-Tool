@@ -306,8 +306,7 @@ fn fstab_consistency(ctx: &mut ScanContext) -> CheckOutcome {
         outcome: format!(
             "{} entries",
             fstab.lines().filter(|l| !l.starts_with('#')).count()
-        )
-        .into(),
+        ),
     });
     let mut problems = Vec::new();
     for path in ["/tmp", "/var/tmp", "/dev/shm"] {

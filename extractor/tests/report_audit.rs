@@ -118,19 +118,20 @@ fn degraded_check(_ctx: &mut ScanContext) -> CheckOutcome {
 #[test]
 fn assembled_report_carries_attempts_missing_data_log_and_evidence() {
     let mut ctx = fixture_ctx();
-    let mut reg: Vec<RegisteredCheck> = Vec::new();
-    reg.push(RegisteredCheck {
-        tc: toy_tc("TOY-EVIDENCE"),
-        applies: |_| true,
-        admin: false,
-        run: evidence_check,
-    });
-    reg.push(RegisteredCheck {
-        tc: toy_tc("TOY-DEGRADED"),
-        applies: |_| true,
-        admin: false,
-        run: degraded_check,
-    });
+    let reg: Vec<RegisteredCheck> = vec![
+        RegisteredCheck {
+            tc: toy_tc("TOY-EVIDENCE"),
+            applies: |_| true,
+            admin: false,
+            run: evidence_check,
+        },
+        RegisteredCheck {
+            tc: toy_tc("TOY-DEGRADED"),
+            applies: |_| true,
+            admin: false,
+            run: degraded_check,
+        },
+    ];
     let results = run_all(&reg, &mut ctx);
     let audit = std::mem::take(&mut ctx.audit);
 

@@ -312,29 +312,17 @@ fn ssh_kv(ctx: &mut ScanContext, key: &str, good: &[&str], bad: &str) -> CheckOu
                     ),
                     log,
                 )
-            } else if lv == bad.to_lowercase() {
-                with_log(
-                    with_block(
-                        nok(
-                            format!(
-                                "{Key} {v} (expected {expect})",
-                                Key = key,
-                                expect = good.join("/")
-                            ),
-                            loc,
-                            format!("sshd -T | grep -i {key}"),
-                        ),
-                        block,
-                    ),
-                    log,
-                )
             } else {
+                let label = if lv == bad.to_lowercase() {
+                    "insecure"
+                } else {
+                    "unexpected"
+                };
                 with_log(
                     with_block(
                         nok(
                             format!(
-                                "{Key} {v} (expected {expect})",
-                                Key = key,
+                                "{key} {v} ({label}; expected {expect})",
                                 expect = good.join("/")
                             ),
                             loc,

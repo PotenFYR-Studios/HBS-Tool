@@ -352,7 +352,7 @@ fn reg_val(output: &str, name: &str) -> Option<String> {
         if !head.eq_ignore_ascii_case(name) {
             return None;
         }
-        let mut fields = rest.trim_start().split_whitespace();
+        let mut fields = rest.split_whitespace();
         let kind = fields.next()?;
         if !kind.starts_with("REG_") {
             return None;
@@ -508,7 +508,7 @@ fn time_sync_source(ctx: &mut ScanContext) -> CheckOutcome {
                     .strip_prefix("server")
                     .or_else(|| lower.strip_prefix("pool"))
                 {
-                    if let Some(tok) = rest.trim().split_whitespace().next() {
+                    if let Some(tok) = rest.split_whitespace().next() {
                         sources.push(tok.to_string());
                     }
                 } else if let Some(rest) = l
@@ -1900,11 +1900,8 @@ fn mgmt_listener_binding(ctx: &mut ScanContext) -> CheckOutcome {
         if let Some(out) = cmd_log(ctx, &mut log, "sshd", &["-T"]) {
             let addrs: Vec<&str> = out
                 .lines()
-                .filter_map(|l| {
-                    l.to_ascii_lowercase()
-                        .starts_with("listenaddress")
-                        .then(|| l.split_whitespace().nth(1).unwrap_or(""))
-                })
+                .filter(|&l| l.to_ascii_lowercase().starts_with("listenaddress"))
+                .map(|l| l.split_whitespace().nth(1).unwrap_or(""))
                 .collect();
             if addrs.iter().any(|a| *a == "0.0.0.0" || *a == "::") {
                 return nok(
@@ -2104,7 +2101,7 @@ fn password_lockout_presence(ctx: &mut ScanContext) -> CheckOutcome {
             t.lines()
                 .find(|l| l.trim_start().to_ascii_lowercase().starts_with("minlen"))
                 .and_then(|l| l.split('=').nth(1))
-                .and_then(|v| v.trim().split_whitespace().next())
+                .and_then(|v| v.split_whitespace().next())
                 .and_then(|v| v.parse::<u32>().ok())
         });
         let deny = faillock.as_deref().and_then(|t| {

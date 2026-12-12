@@ -604,8 +604,6 @@ fn scan_cron(content: &str, from: &str, bad: &mut Vec<String>) {
             continue;
         }
         // cron line: schedule fields then command (command = 6th+ field for crontab, varies)
-        let cmd_start = t.char_indices().nth(0);
-        let _ = cmd_start;
         if looks_temp(t) {
             bad.push(format!("{from}: {}", crate::redact::redact(t)));
         }
@@ -718,7 +716,7 @@ fn pam_module_dirs(arch: &str) -> Vec<&'static str> {
 
 fn pam_owned(ctx: &mut ScanContext) -> CheckOutcome {
     let dirs = pam_module_dirs(&ctx.platform.arch);
-    let target = match dirs.into_iter().find(|d| ctx.exists(*d)) {
+    let target = match dirs.into_iter().find(|d| ctx.exists(d)) {
         Some(d) => d,
         None => return degraded("PAM module directory not found"),
     };
@@ -753,7 +751,7 @@ fn pam_owned(ctx: &mut ScanContext) -> CheckOutcome {
         ok(
             format!("{checked} PAM modules all package-owned"),
             target.into(),
-            format!("dpkg -S {target}/*.so").into(),
+            format!("dpkg -S {target}/*.so"),
         )
     } else {
         nok(
@@ -965,7 +963,7 @@ fn ssh_version(ctx: &mut ScanContext) -> CheckOutcome {
 
 fn parse_version(v: &str) -> (Option<u32>, Option<u32>) {
     let core = v.split(' ').next().unwrap_or("");
-    let mut parts = core.split(|c| c == 'p' || c == '.');
+    let mut parts = core.split(['p', '.']);
     let maj = parts.next().and_then(|p| p.parse().ok());
     let min = parts.next().and_then(|p| p.parse().ok());
     (maj, min)

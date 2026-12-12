@@ -197,7 +197,6 @@ fn hvci_and_driver_blocklist_evaluated() {
 
 #[test]
 fn asr_rules_evaluated_with_mppreference_fallback() {
-    let ids = [LSASS_ASR, PSEXEC_ASR, DRIVER_ASR];
     // All three blocked (1) in registry -> Compliant.
     let reg_all: &'static [(&'static str, Option<&'static str>)] = &[
         (
@@ -214,14 +213,10 @@ fn asr_rules_evaluated_with_mppreference_fallback() {
         ),
     ];
     let mut ctx = windows_ctx(th_injector(reg_all));
-    for (i, id) in ["WIN-TH-010", "WIN-TH-011", "WIN-TH-012"]
-        .into_iter()
-        .enumerate()
-    {
+    for id in ["WIN-TH-010", "WIN-TH-011", "WIN-TH-012"] {
         let res = run_one(&mut ctx, id);
         assert_eq!(res.status, Status::Compliant, "{id}: {}", res.evidence);
     }
-    drop(ids);
 
     // Registry value missing; Get-MpPreference lists the rule with
     // action 1 (block) -> still Compliant. JSON body (needle is on the

@@ -30,12 +30,15 @@ pub fn fmt_check_line(r: &CheckResult) -> String {
     format!("{icon} {} {}{sev}{deg}", r.id, r.title)
 }
 
+/// Compliant / NonCompliant / DegradedPartial / Error / NotApplicable / Informational.
+type Counters = (u32, u32, u32, u32, u32, u32);
+
 pub struct Progress {
     quiet: bool,
     attended: bool,
     mp: MultiProgress,
     bar: ProgressBar,
-    counters: std::sync::Arc<std::sync::Mutex<(u32, u32, u32, u32, u32, u32)>>,
+    counters: std::sync::Arc<std::sync::Mutex<Counters>>,
 }
 
 impl Progress {
@@ -79,7 +82,7 @@ impl Progress {
 
     pub fn metadata_done(&self, fields: usize) {
         if !self.quiet {
-            println!("{} system metadata collected ({fields} fields)", '\u{2713}');
+            println!("\u{2713} system metadata collected ({fields} fields)");
         }
     }
 

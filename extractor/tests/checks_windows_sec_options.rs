@@ -28,218 +28,179 @@ fn sec_injector(pass: bool) -> CmdInjector {
 
 fn mock_reg_pass(path: &str, name: &str) -> Option<String> {
     match (path, name) {
-        (r"HKLM\SYSTEM\CurrentControlSet\Control\Lsa", "LmCompatibilityLevel") => Some(format!(
-            "\r\n    LmCompatibilityLevel    REG_DWORD    0x5\r\n"
-        )),
+        (r"HKLM\SYSTEM\CurrentControlSet\Control\Lsa", "LmCompatibilityLevel") => {
+            Some("\r\n    LmCompatibilityLevel    REG_DWORD    0x5\r\n".to_string())
+        }
         (r"HKLM\SYSTEM\CurrentControlSet\Control\Lsa", "NoLMHash") => {
-            Some(format!("\r\n    NoLMHash    REG_DWORD    0x1\r\n"))
+            Some("\r\n    NoLMHash    REG_DWORD    0x1\r\n".to_string())
         }
         (
             r"HKLM\SYSTEM\CurrentControlSet\Services\LanmanServer\Parameters",
             "RequireSecuritySignature",
-        ) => Some(format!(
-            "\r\n    RequireSecuritySignature    REG_DWORD    0x1\r\n"
-        )),
+        ) => Some("\r\n    RequireSecuritySignature    REG_DWORD    0x1\r\n".to_string()),
         (
             r"HKLM\SYSTEM\CurrentControlSet\Services\LanmanWorkstation\Parameters",
             "RequireSecuritySignature",
-        ) => Some(format!(
-            "\r\n    RequireSecuritySignature    REG_DWORD    0x1\r\n"
-        )),
+        ) => Some("\r\n    RequireSecuritySignature    REG_DWORD    0x1\r\n".to_string()),
         (r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System", "EnableLUA") => {
-            Some(format!("\r\n    EnableLUA    REG_DWORD    0x1\r\n"))
+            Some("\r\n    EnableLUA    REG_DWORD    0x1\r\n".to_string())
         }
         (
             r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System",
             "ConsentPromptBehaviorAdmin",
-        ) => Some(format!(
-            "\r\n    ConsentPromptBehaviorAdmin    REG_DWORD    0x2\r\n"
-        )),
+        ) => Some("\r\n    ConsentPromptBehaviorAdmin    REG_DWORD    0x2\r\n".to_string()),
         (
             r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System",
             "EnableInstallerDetection",
-        ) => Some(format!(
-            "\r\n    EnableInstallerDetection    REG_DWORD    0x1\r\n"
-        )),
+        ) => Some("\r\n    EnableInstallerDetection    REG_DWORD    0x1\r\n".to_string()),
         (
             r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System",
             "EnableSecureUIPaths",
-        ) => Some(format!(
-            "\r\n    EnableSecureUIPaths    REG_DWORD    0x1\r\n"
-        )),
+        ) => Some("\r\n    EnableSecureUIPaths    REG_DWORD    0x1\r\n".to_string()),
         (
             r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System",
             "EnableVirtualization",
-        ) => Some(format!(
-            "\r\n    EnableVirtualization    REG_DWORD    0x1\r\n"
-        )),
+        ) => Some("\r\n    EnableVirtualization    REG_DWORD    0x1\r\n".to_string()),
         (
             r"HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management",
             "ClearPageFileAtShutdown",
-        ) => Some(format!(
-            "\r\n    ClearPageFileAtShutdown    REG_DWORD    0x1\r\n"
-        )),
+        ) => Some("\r\n    ClearPageFileAtShutdown    REG_DWORD    0x1\r\n".to_string()),
         (r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System", "NoConnectedUser") => {
-            Some(format!("\r\n    NoConnectedUser    REG_DWORD    0x3\r\n"))
+            Some("\r\n    NoConnectedUser    REG_DWORD    0x3\r\n".to_string())
         }
         (
             r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System",
             "InactivityTimeoutSecs",
         ) => {
-            Some(format!(
-                "\r\n    InactivityTimeoutSecs    REG_DWORD    0x384\r\n"
-            )) // 900
+            Some("\r\n    InactivityTimeoutSecs    REG_DWORD    0x384\r\n".to_string())
+            // 900
         }
         (
             r"HKLM\SOFTWARE\Policies\Microsoft\Windows\Control Panel\Desktop",
             "ScreenSaverIsSecure",
-        ) => Some(format!("\r\n    ScreenSaverIsSecure    REG_SZ    1\r\n")),
+        ) => Some("\r\n    ScreenSaverIsSecure    REG_SZ    1\r\n".to_string()),
         (
             r"HKLM\SOFTWARE\Policies\Microsoft\Windows\Control Panel\Desktop",
             "ScreenSaveTimeOut",
-        ) => Some(format!("\r\n    ScreenSaveTimeOut    REG_SZ    900\r\n")),
+        ) => Some("\r\n    ScreenSaveTimeOut    REG_SZ    900\r\n".to_string()),
         (r"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon", "ForceUnlockLogon") => {
-            Some(format!("\r\n    ForceUnlockLogon    REG_DWORD    0x1\r\n"))
+            Some("\r\n    ForceUnlockLogon    REG_DWORD    0x1\r\n".to_string())
         }
         (
             r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System",
             "dontdisplaylastusername",
-        ) => Some(format!(
-            "\r\n    dontdisplaylastusername    REG_DWORD    0x1\r\n"
-        )),
+        ) => Some("\r\n    dontdisplaylastusername    REG_DWORD    0x1\r\n".to_string()),
         (
             r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System",
             "LegalNoticeCaption",
-        ) => Some(format!(
-            "\r\n    LegalNoticeCaption    REG_SZ    Authorized Use Only\r\n"
-        )),
+        ) => Some("\r\n    LegalNoticeCaption    REG_SZ    Authorized Use Only\r\n".to_string()),
         (r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System", "LegalNoticeText") => {
-            Some(format!(
+            Some(
                 "\r\n    LegalNoticeText    REG_SZ    All activities are monitored and logged.\r\n"
-            ))
+                    .to_string(),
+            )
         }
         (r"HKLM\SYSTEM\CurrentControlSet\Services\LanmanServer\Parameters", "SMB1") => {
-            Some(format!("\r\n    SMB1    REG_DWORD    0x0\r\n"))
+            Some("\r\n    SMB1    REG_DWORD    0x0\r\n".to_string())
         }
         (r"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon", "AutoRestartShell") => {
-            Some(format!("\r\n    AutoRestartShell    REG_DWORD    0x0\r\n"))
+            Some("\r\n    AutoRestartShell    REG_DWORD    0x0\r\n".to_string())
         }
         (r"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon", "CachedLogonsCount") => {
-            Some(format!("\r\n    CachedLogonsCount    REG_SZ    4\r\n"))
+            Some("\r\n    CachedLogonsCount    REG_SZ    4\r\n".to_string())
         }
         (
             r"HKLM\SYSTEM\CurrentControlSet\Services\LanmanServer\Parameters",
             "RestrictNullSessAccess",
-        ) => Some(format!(
-            "\r\n    RestrictNullSessAccess    REG_DWORD    0x1\r\n"
-        )),
+        ) => Some("\r\n    RestrictNullSessAccess    REG_DWORD    0x1\r\n".to_string()),
         _ => None,
     }
 }
 
 fn mock_reg_fail(path: &str, name: &str) -> Option<String> {
     match (path, name) {
-        (r"HKLM\SYSTEM\CurrentControlSet\Control\Lsa", "LmCompatibilityLevel") => Some(format!(
-            "\r\n    LmCompatibilityLevel    REG_DWORD    0x2\r\n"
-        )),
+        (r"HKLM\SYSTEM\CurrentControlSet\Control\Lsa", "LmCompatibilityLevel") => {
+            Some("\r\n    LmCompatibilityLevel    REG_DWORD    0x2\r\n".to_string())
+        }
         (r"HKLM\SYSTEM\CurrentControlSet\Control\Lsa", "NoLMHash") => {
-            Some(format!("\r\n    NoLMHash    REG_DWORD    0x0\r\n"))
+            Some("\r\n    NoLMHash    REG_DWORD    0x0\r\n".to_string())
         }
         (
             r"HKLM\SYSTEM\CurrentControlSet\Services\LanmanServer\Parameters",
             "RequireSecuritySignature",
-        ) => Some(format!(
-            "\r\n    RequireSecuritySignature    REG_DWORD    0x0\r\n"
-        )),
+        ) => Some("\r\n    RequireSecuritySignature    REG_DWORD    0x0\r\n".to_string()),
         (
             r"HKLM\SYSTEM\CurrentControlSet\Services\LanmanWorkstation\Parameters",
             "RequireSecuritySignature",
-        ) => Some(format!(
-            "\r\n    RequireSecuritySignature    REG_DWORD    0x0\r\n"
-        )),
+        ) => Some("\r\n    RequireSecuritySignature    REG_DWORD    0x0\r\n".to_string()),
         (r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System", "EnableLUA") => {
-            Some(format!("\r\n    EnableLUA    REG_DWORD    0x0\r\n"))
+            Some("\r\n    EnableLUA    REG_DWORD    0x0\r\n".to_string())
         }
         (
             r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System",
             "ConsentPromptBehaviorAdmin",
-        ) => Some(format!(
-            "\r\n    ConsentPromptBehaviorAdmin    REG_DWORD    0x0\r\n"
-        )),
+        ) => Some("\r\n    ConsentPromptBehaviorAdmin    REG_DWORD    0x0\r\n".to_string()),
         (
             r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System",
             "EnableInstallerDetection",
-        ) => Some(format!(
-            "\r\n    EnableInstallerDetection    REG_DWORD    0x0\r\n"
-        )),
+        ) => Some("\r\n    EnableInstallerDetection    REG_DWORD    0x0\r\n".to_string()),
         (
             r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System",
             "EnableSecureUIPaths",
-        ) => Some(format!(
-            "\r\n    EnableSecureUIPaths    REG_DWORD    0x0\r\n"
-        )),
+        ) => Some("\r\n    EnableSecureUIPaths    REG_DWORD    0x0\r\n".to_string()),
         (
             r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System",
             "EnableVirtualization",
-        ) => Some(format!(
-            "\r\n    EnableVirtualization    REG_DWORD    0x0\r\n"
-        )),
+        ) => Some("\r\n    EnableVirtualization    REG_DWORD    0x0\r\n".to_string()),
         (
             r"HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management",
             "ClearPageFileAtShutdown",
-        ) => Some(format!(
-            "\r\n    ClearPageFileAtShutdown    REG_DWORD    0x0\r\n"
-        )),
+        ) => Some("\r\n    ClearPageFileAtShutdown    REG_DWORD    0x0\r\n".to_string()),
         (r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System", "NoConnectedUser") => {
-            Some(format!("\r\n    NoConnectedUser    REG_DWORD    0x1\r\n"))
+            Some("\r\n    NoConnectedUser    REG_DWORD    0x1\r\n".to_string())
         }
         (
             r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System",
             "InactivityTimeoutSecs",
         ) => {
-            Some(format!(
-                "\r\n    InactivityTimeoutSecs    REG_DWORD    0x708\r\n"
-            )) // 1800
+            Some("\r\n    InactivityTimeoutSecs    REG_DWORD    0x708\r\n".to_string())
+            // 1800
         }
         (
             r"HKLM\SOFTWARE\Policies\Microsoft\Windows\Control Panel\Desktop",
             "ScreenSaverIsSecure",
-        ) => Some(format!("\r\n    ScreenSaverIsSecure    REG_SZ    0\r\n")),
+        ) => Some("\r\n    ScreenSaverIsSecure    REG_SZ    0\r\n".to_string()),
         (
             r"HKLM\SOFTWARE\Policies\Microsoft\Windows\Control Panel\Desktop",
             "ScreenSaveTimeOut",
-        ) => Some(format!("\r\n    ScreenSaveTimeOut    REG_SZ    1800\r\n")),
+        ) => Some("\r\n    ScreenSaveTimeOut    REG_SZ    1800\r\n".to_string()),
         (r"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon", "ForceUnlockLogon") => {
-            Some(format!("\r\n    ForceUnlockLogon    REG_DWORD    0x0\r\n"))
+            Some("\r\n    ForceUnlockLogon    REG_DWORD    0x0\r\n".to_string())
         }
         (
             r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System",
             "dontdisplaylastusername",
-        ) => Some(format!(
-            "\r\n    dontdisplaylastusername    REG_DWORD    0x0\r\n"
-        )),
+        ) => Some("\r\n    dontdisplaylastusername    REG_DWORD    0x0\r\n".to_string()),
         (
             r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System",
             "LegalNoticeCaption",
-        ) => Some(format!("\r\n    LegalNoticeCaption    REG_SZ    \r\n")),
+        ) => Some("\r\n    LegalNoticeCaption    REG_SZ    \r\n".to_string()),
         (r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System", "LegalNoticeText") => {
-            Some(format!("\r\n    LegalNoticeText    REG_SZ    \r\n"))
+            Some("\r\n    LegalNoticeText    REG_SZ    \r\n".to_string())
         }
         (r"HKLM\SYSTEM\CurrentControlSet\Services\LanmanServer\Parameters", "SMB1") => {
-            Some(format!("\r\n    SMB1    REG_DWORD    0x1\r\n"))
+            Some("\r\n    SMB1    REG_DWORD    0x1\r\n".to_string())
         }
         (r"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon", "AutoRestartShell") => {
-            Some(format!("\r\n    AutoRestartShell    REG_DWORD    0x1\r\n"))
+            Some("\r\n    AutoRestartShell    REG_DWORD    0x1\r\n".to_string())
         }
         (r"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon", "CachedLogonsCount") => {
-            Some(format!("\r\n    CachedLogonsCount    REG_SZ    10\r\n"))
+            Some("\r\n    CachedLogonsCount    REG_SZ    10\r\n".to_string())
         }
         (
             r"HKLM\SYSTEM\CurrentControlSet\Services\LanmanServer\Parameters",
             "RestrictNullSessAccess",
-        ) => Some(format!(
-            "\r\n    RestrictNullSessAccess    REG_DWORD    0x0\r\n"
-        )),
+        ) => Some("\r\n    RestrictNullSessAccess    REG_DWORD    0x0\r\n".to_string()),
         _ => None,
     }
 }

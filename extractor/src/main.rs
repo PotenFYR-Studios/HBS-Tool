@@ -185,12 +185,15 @@ fn run_once(args: &Args, allow_elevation: bool) -> Result<(), ScanFailure> {
     // 1b. Elevation is OPT-IN (--elevate): unprivileged runs are the
     // default; admin-only checks are skipped with an explicit reason.
     // Only the first scan of a service loop may trigger the relaunch.
-    if !args.elevated_child && args.elevate && !args.no_elevate && allow_elevation {
-        if hbs_extractor::elevate::request_relaunch(false) {
-            // The elevated child takes over this scan; the parent loop ends
-            // here and the scheduler (or the child) owns subsequent runs.
-            std::process::exit(0);
-        }
+    if !args.elevated_child
+        && args.elevate
+        && !args.no_elevate
+        && allow_elevation
+        && hbs_extractor::elevate::request_relaunch(false)
+    {
+        // The elevated child takes over this scan; the parent loop ends
+        // here and the scheduler (or the child) owns subsequent runs.
+        std::process::exit(0);
     }
 
     // 2. Platform + privileges.
@@ -344,7 +347,7 @@ fn run_once(args: &Args, allow_elevation: bool) -> Result<(), ScanFailure> {
                 std::env::var("HBS_PUSH_TOKEN").ok(),
                 args.push_token_file.as_deref(),
             )
-            .map_err(|e| fail(3, format!("{e}")))?;
+            .map_err(|e| fail(3, e.to_string()))?;
             let policy = hbs_extractor::push::PushPolicy::default();
             let extractor_id = keyslot::hex_id(&slot.extractor_id);
             match hbs_extractor::push::push_report(url, &envelope, &token, &extractor_id, &policy) {

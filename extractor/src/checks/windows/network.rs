@@ -79,7 +79,7 @@ fn firewall_reg_fallback(
     // modern builds, but treat as unknown unless EnableFirewall read.
     enable.value.map(|v| NetshProfile {
         state_on: v == 1,
-        inbound_block: inbound.value.map_or(true, |b| b == 1),
+        inbound_block: inbound.value.is_none_or(|b| b == 1),
     })
 }
 

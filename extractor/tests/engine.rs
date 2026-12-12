@@ -25,13 +25,12 @@ fn test_ctx() -> ScanContext {
 
 #[test]
 fn panicking_check_yields_error_not_abort() {
-    let mut reg: Vec<RegisteredCheck> = Vec::new();
-    reg.push(RegisteredCheck {
+    let reg: Vec<RegisteredCheck> = vec![RegisteredCheck {
         tc: toy_tc("T-1"),
         applies: |_| true,
         admin: false,
         run: |_ctx| panic!("boom"),
-    });
+    }];
     let mut ctx = test_ctx();
     let out = run_all(&reg, &mut ctx);
     assert_eq!(out.len(), 1);
@@ -45,13 +44,12 @@ fn panicking_check_yields_error_not_abort() {
 
 #[test]
 fn non_applicable_check_reports_not_applicable() {
-    let mut reg: Vec<RegisteredCheck> = Vec::new();
-    reg.push(RegisteredCheck {
+    let reg: Vec<RegisteredCheck> = vec![RegisteredCheck {
         tc: toy_tc("T-2"),
         applies: |_| false,
         admin: false,
         run: |_| panic!("must not run"),
-    });
+    }];
     let mut ctx = test_ctx();
     let out = run_all(&reg, &mut ctx);
     assert_eq!(out[0].status, Status::NotApplicable);
@@ -61,13 +59,12 @@ fn non_applicable_check_reports_not_applicable() {
 fn admin_only_check_skipped_with_reason_when_unprivileged() {
     // The check fn panics if it ever runs: only the privilege gate can
     // make this test pass (unprivileged ctx + admin-only check).
-    let mut reg: Vec<RegisteredCheck> = Vec::new();
-    reg.push(RegisteredCheck {
+    let reg: Vec<RegisteredCheck> = vec![RegisteredCheck {
         tc: toy_tc("T-ADMIN"),
         applies: |_| true,
         admin: true,
         run: |_| panic!("admin check must be gated, not run"),
-    });
+    }];
     let mut ctx = test_ctx(); // elevated = false
     let out = run_all(&reg, &mut ctx);
     assert_eq!(out[0].status, Status::DegradedPartial);
@@ -93,13 +90,12 @@ fn admin_only_check_runs_when_elevated() {
             evidence_blocks: Vec::new(),
         }
     }
-    let mut reg: Vec<RegisteredCheck> = Vec::new();
-    reg.push(RegisteredCheck {
+    let reg: Vec<RegisteredCheck> = vec![RegisteredCheck {
         tc: toy_tc("T-ADMIN2"),
         applies: |_| true,
         admin: true,
         run: always_ok,
-    });
+    }];
     let mut p = detect();
     p.os = Os::Linux;
     let mut ctx = ScanContext::new(p, true); // elevated
@@ -131,13 +127,12 @@ fn missing_paths_degrade_with_fallback_log() {
             "all candidate paths missing or unreadable",
         )
     };
-    let mut reg: Vec<RegisteredCheck> = Vec::new();
-    reg.push(RegisteredCheck {
+    let reg: Vec<RegisteredCheck> = vec![RegisteredCheck {
         tc: toy_tc("T-3"),
         applies: |_| true,
         admin: false,
         run: check,
-    });
+    }];
     let mut ctx = test_ctx();
     let out = run_all(&reg, &mut ctx);
     assert_eq!(out[0].status, Status::DegradedPartial);
@@ -161,19 +156,20 @@ fn ok_check(_: &mut ScanContext) -> CheckOutcome {
 
 #[test]
 fn result_carries_testcase_texts_and_summarize_counts() {
-    let mut reg: Vec<RegisteredCheck> = Vec::new();
-    reg.push(RegisteredCheck {
-        tc: toy_tc("T-4"),
-        applies: |_| true,
-        admin: false,
-        run: ok_check,
-    });
-    reg.push(RegisteredCheck {
-        tc: toy_tc("T-5"),
-        applies: |_| false,
-        admin: false,
-        run: ok_check,
-    });
+    let reg: Vec<RegisteredCheck> = vec![
+        RegisteredCheck {
+            tc: toy_tc("T-4"),
+            applies: |_| true,
+            admin: false,
+            run: ok_check,
+        },
+        RegisteredCheck {
+            tc: toy_tc("T-5"),
+            applies: |_| false,
+            admin: false,
+            run: ok_check,
+        },
+    ];
     let mut ctx = test_ctx();
     let out = run_all(&reg, &mut ctx);
     assert_eq!(out[0].impact, "toy impact");

@@ -788,6 +788,7 @@ fn lsa_account_policy(_field: AccountField) -> Option<AccountPolicy> {
     None
 }
 
+#[cfg(windows)]
 fn empty_policy() -> AccountPolicy {
     AccountPolicy {
         minimum_password_length: 0,

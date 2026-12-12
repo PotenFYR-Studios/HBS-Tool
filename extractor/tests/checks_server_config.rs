@@ -592,9 +592,7 @@ fn tls_legacy_windows_schannel() {
             return None;
         }
         let key = args.iter().find(|a| a.contains("Protocols"))?;
-        if key.contains("SSL 3.0") {
-            Some("Enabled    REG_DWORD    0x1".into())
-        } else if key.contains("TLS 1.2") {
+        if key.contains("SSL 3.0") || key.contains("TLS 1.2") {
             Some("Enabled    REG_DWORD    0x1".into())
         } else {
             Some("Enabled    REG_DWORD    0x0".into())
@@ -941,7 +939,7 @@ fn mgmt_listener_binding_compliant_noncompliant_and_sshd_t_fallback() {
 #[test]
 fn mgmt_listener_binding_windows_wildcard_fails() {
     let inj: CmdInjector = Box::new(|prog, args| {
-        if prog == "netsh" && args.iter().any(|a| *a == "urlacl") {
+        if prog == "netsh" && args.contains(&"urlacl") {
             Some("Reserved URL : http://+:5985/wsman/".into())
         } else {
             None

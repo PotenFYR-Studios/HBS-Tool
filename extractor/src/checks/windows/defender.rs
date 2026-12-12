@@ -224,7 +224,7 @@ fn asr_active_count(ctx: &mut ScanContext) -> CheckOutcome {
             _ => 1,
         }
     }
-    fn at<'a>(v: &'a serde_json::Value, i: usize) -> Option<&'a serde_json::Value> {
+    fn at(v: &serde_json::Value, i: usize) -> Option<&serde_json::Value> {
         match v {
             serde_json::Value::Array(items) => items.get(i),
             _ => (i == 0).then_some(v),

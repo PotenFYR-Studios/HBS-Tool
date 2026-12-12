@@ -52,7 +52,7 @@ fn status_and_summary_counts_serialize() {
         degraded: 0,
         informational: 0,
     };
-    let v: serde_json::Value = serde_json::to_value(&s).unwrap();
+    let v: serde_json::Value = serde_json::to_value(s).unwrap();
     assert_eq!(v["nonCompliant"], 1);
     assert_eq!(
         serde_json::to_string(&Status::DegradedPartial).unwrap(),

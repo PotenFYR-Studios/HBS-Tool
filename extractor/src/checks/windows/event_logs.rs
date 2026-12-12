@@ -51,11 +51,11 @@ pub fn parse_log_config(raw: &str) -> LogConfig {
         if !in_logging {
             // Top-level keys can also carry the values on some builds.
             if let Some(v) = key_value(trimmed, "maxSize") {
-                cfg.max_size_bytes = parse_bytes(&v);
+                cfg.max_size_bytes = parse_bytes(v);
             } else if let Some(v) = key_value(trimmed, "retention") {
-                cfg.retention = parse_bool(&v);
+                cfg.retention = parse_bool(v);
             } else if let Some(v) = key_value(trimmed, "autoBackup") {
-                cfg.auto_backup = parse_bool(&v);
+                cfg.auto_backup = parse_bool(v);
             } else if let Some(v) = key_value(trimmed, "channelAccess") {
                 let v = v.trim();
                 if !v.is_empty() && !v.eq_ignore_ascii_case("unknown") {
@@ -65,11 +65,11 @@ pub fn parse_log_config(raw: &str) -> LogConfig {
             continue;
         }
         if let Some(v) = key_value(trimmed, "maxSize") {
-            cfg.max_size_bytes = parse_bytes(&v);
+            cfg.max_size_bytes = parse_bytes(v);
         } else if let Some(v) = key_value(trimmed, "retention") {
-            cfg.retention = parse_bool(&v);
+            cfg.retention = parse_bool(v);
         } else if let Some(v) = key_value(trimmed, "autoBackup") {
-            cfg.auto_backup = parse_bool(&v);
+            cfg.auto_backup = parse_bool(v);
         }
     }
     cfg

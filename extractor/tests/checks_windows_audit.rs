@@ -1,6 +1,3 @@
-use hbs_extractor::checks::windows::audit::{
-    parse_auditpol_csv, AuditPolicyRecord, AuditRequirement, AUDIT_CHECKS,
-};
 use hbs_extractor::checks::{register_all, windows};
 use hbs_extractor::context::ScanContext;
 use hbs_extractor::engine::run_all;

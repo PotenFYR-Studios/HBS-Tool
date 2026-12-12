@@ -353,11 +353,11 @@ pub(crate) fn sysctl_eq(
         }
         None => {
             log.push(FallbackAttempt {
-                source: format!("/proc/sys/{}", key.replace('.', "/")).into(),
+                source: format!("/proc/sys/{}", key.replace('.', "/")),
                 outcome: "missing".into(),
             });
             log.push(FallbackAttempt {
-                source: format!("sysctl -n {key}").into(),
+                source: format!("sysctl -n {key}"),
                 outcome: "unavailable".into(),
             });
             if default_one {
@@ -408,14 +408,14 @@ fn sysctl_pair(ctx: &mut ScanContext, keys: &[&str], want: &str) -> CheckOutcome
         match sysctl_value(ctx, key) {
             Some(v) => {
                 log.push(FallbackAttempt {
-                    source: format!("sysctl {key}").into(),
+                    source: format!("sysctl {key}"),
                     outcome: format!("value={}", v.trim()),
                 });
                 values.push((*key, v.trim().to_string()));
             }
             None => {
                 log.push(FallbackAttempt {
-                    source: format!("sysctl {key}").into(),
+                    source: format!("sysctl {key}"),
                     outcome: "missing".into(),
                 });
                 missing.push(*key);

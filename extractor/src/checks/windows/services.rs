@@ -329,7 +329,7 @@ fn auto_start_inventory(ctx: &mut ScanContext) -> CheckOutcome {
                 .cmd("sc", &["qc", service])
                 .and_then(|raw| parse_sc_qc(&raw))
             {
-                if cfg.start_type.map_or(false, |s| s != START_DISABLED) {
+                if cfg.start_type.is_some_and(|s| s != START_DISABLED) {
                     enabled.push((*service).to_string());
                 }
                 attempts.push(FallbackAttempt {

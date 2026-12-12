@@ -148,7 +148,7 @@ fn svc_disabled(ctx: &mut ScanContext, svc: &str) -> CheckOutcome {
     let mut log = Vec::new();
     if let Some(state) = ctx.cmd("systemctl", &["is-enabled", svc]) {
         log.push(FallbackAttempt {
-            source: format!("systemctl is-enabled {svc}").into(),
+            source: format!("systemctl is-enabled {svc}"),
             outcome: state.clone(),
         });
         if state.trim() == "disabled" || state.trim() == "not-found" || state.trim() == "masked" {
@@ -295,7 +295,7 @@ fn pkg_absent(ctx: &mut ScanContext, pkgs: &[&str]) -> CheckOutcome {
                     || out.trim() == *pkg
                     || out.contains("is installed");
                 log.push(FallbackAttempt {
-                    source: format!("query {pkg}").into(),
+                    source: format!("query {pkg}"),
                     outcome: out.clone(),
                 });
                 if present {
@@ -303,7 +303,7 @@ fn pkg_absent(ctx: &mut ScanContext, pkgs: &[&str]) -> CheckOutcome {
                 }
             }
             None => log.push(FallbackAttempt {
-                source: format!("query {pkg}").into(),
+                source: format!("query {pkg}"),
                 outcome: "not found / no manager".into(),
             }),
         }

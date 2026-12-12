@@ -1,4 +1,6 @@
-use hbs_extractor::evidence::{read_file_capped, run_command, COMMAND_ALLOWLIST, MAX_READ};
+use hbs_extractor::evidence::{
+    read_file_capped, run_command, CmdInjector, COMMAND_ALLOWLIST, MAX_READ,
+};
 use hbs_extractor::model::SelfAudit;
 use std::fs;
 use std::path::PathBuf;
@@ -34,10 +36,9 @@ fn missing_file_returns_none() {
 #[test]
 fn evil_program_is_rejected_without_spawn() {
     let mut audit = SelfAudit::default();
-    let injector: Option<Box<dyn Fn(&str, &[&str]) -> Option<String>>> =
-        Some(Box::new(|prog, _| {
-            panic!("injector must not be consulted for blocked programs: {prog}")
-        }));
+    let injector: Option<CmdInjector> = Some(Box::new(|prog, _| {
+        panic!("injector must not be consulted for blocked programs: {prog}")
+    }));
     let out = run_command("evil", &["-x"], 1000, &mut audit, &injector);
     assert!(out.is_none());
     assert!(audit.commands.is_empty());
@@ -46,19 +47,18 @@ fn evil_program_is_rejected_without_spawn() {
 #[test]
 fn non_allowlisted_case_variants_rejected() {
     let mut audit = SelfAudit::default();
-    let none: Option<Box<dyn Fn(&str, &[&str]) -> Option<String>>> = None;
+    let none: Option<CmdInjector> = None;
     assert!(run_command("UNAME", &["-s"], 1000, &mut audit, &none).is_none());
 }
 
 #[test]
 fn injector_canned_output_used_for_allowlisted_command() {
     let mut audit = SelfAudit::default();
-    let injector: Option<Box<dyn Fn(&str, &[&str]) -> Option<String>>> =
-        Some(Box::new(|prog, args| {
-            assert_eq!(prog, "uname");
-            assert_eq!(args, ["-s"]);
-            Some("Linux".into())
-        }));
+    let injector: Option<CmdInjector> = Some(Box::new(|prog, args| {
+        assert_eq!(prog, "uname");
+        assert_eq!(args, ["-s"]);
+        Some("Linux".into())
+    }));
     let out = run_command("uname", &["-s"], 1000, &mut audit, &injector).unwrap();
     assert_eq!(out, "Linux");
     assert_eq!(audit.commands, vec!["uname -s".to_string()]);
@@ -67,8 +67,7 @@ fn injector_canned_output_used_for_allowlisted_command() {
 #[test]
 fn evidence_allowlist_blocks_export_and_state_changes() {
     let mut audit = SelfAudit::default();
-    let injector: Option<Box<dyn Fn(&str, &[&str]) -> Option<String>>> =
-        Some(Box::new(|_, _| Some("ok".into())));
+    let injector: Option<CmdInjector> = Some(Box::new(|_, _| Some("ok".into())));
     assert!(run_command("reg", &["query", "HKLM\\X"], 1000, &mut audit, &injector).is_some());
     for (program, args) in [
         ("reg", &["delete", "HKLM\\X"][..]),
@@ -135,8 +134,7 @@ fn evidence_allowlist_blocks_export_and_state_changes() {
 #[test]
 fn legitimate_query_commands_pass_allowlist() {
     let mut audit = SelfAudit::default();
-    let injector: Option<Box<dyn Fn(&str, &[&str]) -> Option<String>>> =
-        Some(Box::new(|_, _| Some("ok".into())));
+    let injector: Option<CmdInjector> = Some(Box::new(|_, _| Some("ok".into())));
     for (program, args) in [
         ("net", &["accounts"][..]),
         ("net", &["user"][..]),
@@ -179,7 +177,7 @@ fn allowlist_contains_required_programs() {
 #[test]
 fn real_allowlisted_command_runs() {
     let mut audit = SelfAudit::default();
-    let none: Option<Box<dyn Fn(&str, &[&str]) -> Option<String>>> = None;
+    let none: Option<CmdInjector> = None;
     let out = run_command("uname", &["-s"], 5000, &mut audit, &none).unwrap();
     assert!(!out.is_empty());
 }
