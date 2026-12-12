@@ -308,6 +308,21 @@ Pick whichever fits your network rules:
     --no-elevate --quiet --push https://<dashboard-host>:3000/api/ingest
   ```
 
+  A push token is scoped to one campaign. For CI on a schedule, create an
+  **API token** instead (**Admin → API tokens → New token**); it is
+  installation-wide, works for any campaign the extractor was issued for, and
+  can be revoked without touching the campaigns:
+
+  ```bash
+  # in CI, the token lives in a repository secret
+  HBS_PUSH_TOKEN="$HBS_CI_TOKEN" ./hbs-extractor \
+    --no-elevate --quiet --push https://<dashboard-host>:3000/api/ingest
+  ```
+
+  Every accepted CI push stamps the token's *last used* time and writes one
+  `ingest.api_token` audit entry (`actor: token:<name>`). The plaintext token is
+  shown once at creation; only its SHA-256 is stored.
+
 The host appears in the dashboard immediately (live notification, no refresh
 needed). Campaign and location are derived from the issuance, so nothing needs
 to be typed or matched by hand. Scanning the same server again auto-resolves
@@ -501,14 +516,18 @@ prints the interface URLs and a warning when TLS is not configured.
 | **Locations & Hosts** | sysadmin | Location cards, host inventory, download snippets, batch **drop-zone upload** |
 | **Findings** | analyst | Filters (URL-canonical), By Host / By Check pivots, density toggle, saved views |
 | **Remediation** | sysadmin | Failing checks grouped into action items with copyable fix commands + exports |
+| **SLA & Ownership** | owner/auditor | Overdue, due-this-week, unscheduled and **unassigned** findings by assignee, from the treatment projection |
 | **Telemetry** | analyst | Scan/ingest percentiles, coverage trend, adoption bars, freshness/SLA |
 | **Standards** | analyst/auditor | CIS / NIST 800-53 / ISO 27001 / PCI-DSS coverage matrix |
+| **ATT&CK Coverage** | analyst | Techniques the fleet's checks actually observed, per tactic, plus unmapped checks |
+| **Attack Surface** | sysadmin | Listening services, local accounts and service counts per host, with deltas vs the previous scan |
 | **Treatment** | auditor | State board (open/accepted_risk/false_positive/remediated) with history |
 | **Admin → Hosting** | super_admin | Bind address, port and TLS; saves to the sealed config and flags the restart |
-| **Admin** | super_admin | Users, hosting, issuance keys, retention, audit log, encrypted backup/restore |
+| **Admin** | super_admin | Users, hosting, issuance keys, **API tokens**, retention, audit log, encrypted backup/restore |
 
 Cross-cutting: command palette (`Ctrl/⌘-K`), live SSE activity + notifications,
-light/dark theme, table twins for every chart, and a print stylesheet.
+light/dark theme, table twins for every chart, **SVG/PNG chart export**, and a
+print stylesheet.
 
 ### Key API endpoints
 
@@ -526,10 +545,15 @@ GET    /api/overview | /api/campaigns/:id/summary | /api/metrics/{severity,categ
 GET    /api/findings | /api/reports | /api/reports/:id | /api/reports/:id/diff/:other
 GET    /api/hosts | /api/hosts/:id | /api/checks/:checkId
 GET    /api/remediation | /api/telemetry | /api/standards | /api/treatment
+GET    /api/sla/board                    (overdue / due-soon / unowned by assignee)
+GET    /api/attack/coverage | /api/attack/mapping
+GET    /api/inventory                    (listening services, accounts, deltas)
 POST   /api/reports/:id/findings/:checkId/treatment
 GET/POST/PATCH/DELETE /api/saved-views
 GET    /api/admin/settings          PUT /api/admin/settings          (hosting; super_admin)
 GET    /api/admin/audit | /api/reports/:id/findings/:checkId/history
+GET    /api/admin/api-tokens        POST /api/admin/api-tokens       (CI tokens; super_admin)
+DELETE /api/admin/api-tokens/:id
 POST   /api/admin/backup | /api/admin/backup/restore
 GET    /api/export/report/:id?format=xlsx|csv|pdf|docx[&template=executive|technical]
 GET    /api/export/campaign/:id?format=…      GET /api/export/diagnostic?format=json|csv
@@ -755,8 +779,17 @@ malicious, and it costs nothing because the logic is public anyway.
   refinement.
 - **Backup restore** validates and stages a replacement database; the operator
   swaps the file and restarts rather than hot-swapping live state.
-- Planned: ATT&CK coverage view, SLA/ownership board, attack-surface inventory
-  with deltas, chart exports, API tokens for CI uploads.
+- **ATT&CK mapping** is maintained in the dashboard (`dashboard/server/attack-map.ts`),
+  keyed by check ID, because the report format carries no ATT&CK field. Coverage
+  is *observed* coverage: a technique only counts when a mapped check ran on a
+  scoped host, and inventory/availability checks are reported as unmapped rather
+  than forced onto a technique.
+- **Attack-surface inventory** reads what reports already carry
+  (`GEN-INV-001`'s `ss -tulpn` listing, `metadata.users`, the service count).
+  Hosts scanned without admin rights (or without `ss`) show "no port data"
+  instead of an empty surface.
+- Shipped: ATT&CK coverage view, SLA/ownership board, attack-surface inventory
+  with deltas, chart exports (SVG/PNG), API tokens for CI uploads.
 
 ---
 
