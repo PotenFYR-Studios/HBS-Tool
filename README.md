@@ -527,7 +527,9 @@ prints the interface URLs and a warning when TLS is not configured.
 
 Cross-cutting: command palette (`Ctrl/⌘-K`), live SSE activity + notifications,
 light/dark theme, table twins for every chart, **SVG/PNG chart export**, and a
-print stylesheet.
+print stylesheet. Routes are URL-backed (`?tab=admin&section=keys`,
+`?severity=Critical`, `?scope=report&reportId=7` for the previous-scan
+comparison), so any view can be bookmarked or shared.
 
 ### Key API endpoints
 
@@ -790,6 +792,10 @@ malicious, and it costs nothing because the logic is public anyway.
   instead of an empty surface.
 - Shipped: ATT&CK coverage view, SLA/ownership board, attack-surface inventory
   with deltas, chart exports (SVG/PNG), API tokens for CI uploads.
+- **Asset management** (read-only, per-host hardware/software/policy/security
+  inventory) is designed but not built: see
+  [`docs/asset-management.md`](docs/asset-management.md) for the field matrix,
+  report shape, phases and the transport/read-only decisions it needs.
 
 ---
 

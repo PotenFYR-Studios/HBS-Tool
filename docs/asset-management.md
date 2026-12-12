@@ -1,0 +1,352 @@
+# Asset management module — design & delivery plan
+
+Status: **proposal** (nothing implemented yet). Written after the 2026-12 client
+request for a read-only asset-management view in HBS, with remote remediation and
+screen sharing expected later.
+
+This document is deliberately explicit about what is cheap, what is expensive,
+and what is not achievable. The product is sold on "read-only, no surprises";
+the asset module must not weaken that.
+
+---
+
+## 1. Goal and non-goals
+
+**Goal (now).** A per-host asset record that answers "what is on this machine and
+how is it behaving": hardware, firmware, OS build and patch level, disks and free
+space, resource usage, network adapters and routes, listening ports and live
+connections, services and their state, installed software with versions, local
+accounts and groups, AD/domain membership, applied GPO and RSoP results,
+firewall/AV/EDR/XDR/DLP presence and health, scheduled tasks, features and roles,
+and the security posture of each of those.
+
+**Non-goals (now).**
+
+- No modification of the host. The extractor's documented guarantee stays: it
+  reads, writes exactly one file (the sealed report), and never touches the
+  network unless `--push` is given.
+- No screen capture, no remote shell, no service control, no software install.
+  Those are a different product surface (see §7) and need their own consent,
+  agent and authorization model.
+- No continuous agent/daemon. The current model is a scheduled one-shot scan.
+  A background collector changes the threat model, the installer, the update
+  path and the "no network" guarantee — that is a separate decision.
+
+---
+
+## 2. Why this is a real project, not a page
+
+The existing report already carries checks and a `metadata` block. A check says
+"this control passes/fails"; an asset record says "these are the facts". They
+have different shapes, volumes and lifetimes:
+
+| | Checks (today) | Asset inventory |
+|---|---|---|
+| Volume | 368 rows, ~50–300 KB | 2 000–8 000 rows, 2–8 MB JSON |
+| Semantics | evaluated control + evidence | raw facts + provenance |
+| Change rate | per policy change | per install/patch/boot |
+| Retention | keep raw for audit | needs snapshots + diffs |
+
+So the asset module is a **new report block, new storage, new query and new UI**,
+plus a large collection surface on two platforms. The work is roughly:
+
+- Rust collection: **~1 500–2 500 lines** across Linux/Windows, with per-field
+  fallbacks and provenance (which source produced the value).
+- Schema/envelope: additive `assets` object with its own version, bounded sizes,
+  and a "capability" list so the dashboard can tell "not collected" from "absent".
+- Dashboard: 3–5 tables, a query layer, a detail page, cross-host search.
+- Tests: fixture-driven parser tests per platform, size/redaction tests, API and
+  E2E coverage.
+
+That is 3–5 focused weeks, not an afternoon. What follows is the plan I would
+execute, in slices that are each independently shippable.
+
+---
+
+## 3. Architecture
+
+```
+ collect (Rust, read-only)                    transport (optional push)
+ ┌──────────────────────────┐                 ┌────────────────────────┐
+ │ assets collector         │  report JSON    │ envelope (AEAD)        │
+ │  ├ windows: CIM/WMI,     │ ──────────────► │  └ Noise/mTLS channel  │
+ │  │  registry, root\rsop, │  + assets block │      (see §6)          │
+ │  │  SecurityCenter2,     │                 └───────────┬────────────┘
+ │  │  Get-Net*, hotfix     │                             │
+ │  └ linux: /sys, /proc,   │                             ▼
+ │     dpkg/rpm, systemd,   │                 ┌────────────────────────┐
+ │     ss, nft/ufw, auditd  │                 │ dashboard ingest       │
+ └──────────────────────────┘                 │  asset_snapshots       │
+                                              │  asset_items (typed)   │
+                                              │  asset_deltas          │
+                                              └───────────┬────────────┘
+                                                          │
+                                              ┌───────────▼────────────┐
+                                              │ Assets UI: search,     │
+                                              │ host record, diffs     │
+                                              └────────────────────────┘
+```
+
+Design rules:
+
+1. **Additive only.** `assets` is a new top-level key. An old dashboard ignores
+   it; a new dashboard says "not collected" for old reports. No schema bump of
+   the existing report version is required.
+2. **Provenance per field.** Every value carries `source` (e.g. `Win32_Processor`,
+   `/proc/cpuinfo`, `registry:Uninstall`). When a field is missing the dashboard
+   shows why (unavailable / access denied / not applicable), never a blank.
+3. **Capability manifest.** The collector emits `assets.capabilities` listing the
+   domains it attempted, so "no antivirus found" is distinguishable from "could
+   not query SecurityCenter2".
+4. **Bounded.** Hard caps per collection (software ≤ 5 000 entries, connections
+   ≤ 2 000, event gaps trimmed) with an explicit `truncated: true` marker.
+5. **No secrets.** Values pass the existing `redact` pipeline. No password
+   hashes, no product keys, no tokens, no certificate private material.
+
+---
+
+## 4. Field inventory (what "everything" means)
+
+Grouped by domain, with the Windows source and the Linux source. Anything marked
+⚠ needs elevated rights or is unreliable and must degrade with a reason.
+
+### Hardware & firmware
+CPU (model, vendor, cores/threads, base clock, microcode), memory modules
+(capacity, speed, manufacturer, part number), disks (model, serial, media type,
+health/SMART where readable), GPU, motherboard/BIOS (vendor, version, date,
+Secure Boot state, TPM present/version), chassis type, serial numbers.
+*Windows:* `Win32_Processor`, `Win32_PhysicalMemory`, `Win32_DiskDrive`,
+`Win32_BIOS`, `Win32_BaseBoard`, `Win32_Tpm`, `Get-CimInstance`. ⚠ SMART needs
+vendor tooling or `Get-PhysicalDisk` + Storage reliability counters.
+*Linux:* `/sys/class/dmi/id/*`, `/proc/cpuinfo`, `/sys/block/*/device`,
+`lsblk -J`, `smartctl` if present. ⚠
+
+### OS, patch, lifecycle
+Build/UBR, edition, install date, last boot, uptime, kernel + loaded modules,
+support status (end-of-life), pending reboot flags, hotfix list with installed
+dates, update policy (WSUS/WU target group), feature updates.
+*Windows:* `Win32_OperatingSystem`, `Win32_QuickFixEngineering`, registry
+`Uninstall` + `WindowsUpdate`, `Get-WindowsUpdateLog` no (heavy) — use
+`Microsoft.Update.Session` search results only if allowed.
+*Linux:* `/etc/os-release`, `uname -r`, `/proc/uptime`, `dpkg-query -W` /
+`rpm -qa`, `needsrestart`, `unattended-upgrades` config.
+
+### Software
+Installed programs (name, version, publisher, install date, install location,
+architecture, scope user/machine), store apps (name, version, publisher),
+runtime frameworks, browser extensions (per-profile, if allowed), drivers
+(name, version, provider, date, signed, vulnerable-driver match against the
+Microsoft blocklist), services binaries ownership.
+*Windows:* registry `Uninstall` (both hives + WOW6432Node), `Get-AppxPackage`,
+`Get-CimInstance Win32_PnPSignedDriver`, `Get-WindowsDriver`.
+*Linux:* package managers + `/usr/share/applications`, snap/flatpak lists.
+
+### Services, drivers, scheduled work
+Name, display name, state, start mode, logon account, binary path (unquoted
+path flag), dependencies, delayed start, service SID type, per-service
+recovery; kernel drivers with signature state; scheduled tasks with author,
+action, trigger, last result; cron/at/systemd timers.
+*Windows:* `Get-CimInstance Win32_Service`, `Win32_SystemDriver`,
+`Get-ScheduledTask | Get-ScheduledTaskInfo`.
+*Linux:* `systemctl list-units --all --output=json`, `crontab -l` per user,
+`/etc/cron.*`, `/etc/systemd/system`.
+
+### Network: adapters, addressing, routes, DNS
+Per adapter: name, description, MAC, MTU, speed, media state, link speed, type
+(physical/virtual/VPN/loopback), VLAN, IP addresses (v4/v6, prefix), gateway,
+DNS servers and search suffixes, DHCP vs static, DNS registration, WoL state,
+offload flags; routing table with metrics; ARP/neighbour table summary.
+*Windows:* `Get-NetAdapter`, `Get-NetIPAddress`, `Get-NetRoute`,
+`Get-DnsClientServerAddress`, `Get-NetNeighbor`.
+*Linux:* `/sys/class/net/*`, `ip -j addr`, `ip -j route`, `resolvectl status`,
+`/proc/net/arp`.
+
+### Sockets and traffic
+Listening sockets (proto, address, port, PID, process, owner), established
+connections with remote endpoint and state, per-adapter byte counters and error
+counters, top talkers by process (where the OS exposes it), firewall rule count
+and default policy per profile.
+*Windows:* `Get-NetTCPConnection`, `Get-NetUDPEndpoint`, `Get-NetAdapterStatistics`,
+`Get-NetFirewallProfile`, `Get-NetFirewallRule` (counts + a bounded sample).
+*Linux:* `ss -tulpn`, `ss -tanp state established`, `/proc/net/dev`,
+`nft list ruleset` / `ufw status verbose` (bounded).
+
+### Accounts, groups, domain
+Local users (name, SID/RID, enabled, last logon, password age, lockout, groups,
+profile path, logon script), local groups and membership, privileged group
+inventory, Kerberos tickets summary (no contents), domain membership (domain,
+OU, site, DC list), trust summary, LAPS presence, cached credentials count.
+*Windows:* `Get-LocalUser`, `Get-LocalGroupMember`, `Win32_ComputerSystem`,
+`dsregcmd /status`, registry `Cache`, LAPS registry keys.
+*Linux:* `/etc/passwd`, `/etc/group`, `getent`, `sssd`/`realm list`, `klist`.
+
+### Policy and GPO (Windows-centric)
+Applied GPO list with version and last-applied time, RSoP summary (winlogon,
+security options, software installation, scripts), local security policy
+(password/lockout/audit/privileges/user rights/security options), AppLocker/WDAC
+policy identity, BitLocker status per volume, firewall policy source (GPO vs
+local).
+*Windows:* `Get-GPO -All` needs RSAT; without it use `gpresult /r /scope:computer`
+parsing or registry `\SOFTWARE\Microsoft\Windows\CurrentVersion\Group Policy\*`
++ `root\rsop\computer` WMI (works without RSAT, needs rights). ⚠
+
+### Security products and posture
+AV/EDR/XDR products (name, state, signatures age, real-time on/off, tamper
+protection, exclusions count), Defender/ATP configuration, ASR rules and their
+mode, controlled folder access, firewall state per profile, DLP agents and
+policy names, disk encryption, certificate store summary (counts + expiring
+soon, never private keys), Secure Boot, Credential Guard/LSA protection,
+AppLocker/WDAC, EDR sensor health where exposed, OS hardening flags (CET, VBS).
+*Windows:* `root\SecurityCenter2` (AV products), `Get-MpComputerStatus`,
+`Get-MpPreference`, `Get-BitLockerVolume`, `Get-AuthenticodeSignature` on a
+bounded sample, registry policy keys.
+*Linux:* `systemctl status` for clamav/auditd/osquery/falcon/sentinelone,
+`aa-status`/`selinuxenabled`, `dmsetup table` for LUKS, `fwupdmgr` for firmware.
+
+### Resource usage
+CPU load and per-core frequency, memory total/available/committed, swap,
+pagefile, disk usage per volume with growth rate (needs history → derive from
+snapshots), inode usage, top processes by CPU and memory (bounded), uptime,
+boot time, pending updates, thermal state, battery (laptops).
+*Windows:* `Get-Counter` (sampled twice), `Win32_PerfFormattedData_*`,
+`Get-Process` top N.
+*Linux:* `/proc/stat` sampled, `/proc/meminfo`, `/proc/pressure/*`, `df -P`,
+`ps` top N.
+
+### Virtualisation / cloud context
+Hypervisor and VM generation, cloud provider signals (DMI strings,
+`cloud-init`, IMDS presence **without calling it**), container runtime.
+*Windows:* `Win32_ComputerSystem.Model/Manufacturer`, registry.
+*Linux:* `/sys/class/dmi/id/*`, `/proc/1/cgroup`, `/run/systemd/container`.
+
+---
+
+## 5. Report shape, volume and retention
+
+```json
+"assets": {
+  "version": 1,
+  "capabilities": { "hardware": "ok", "gpo": "denied", "dlp": "unavailable" },
+  "counts": { "software": 412, "services": 288, "connections": 41 },
+  "truncated": { "connections": false, "software": false },
+  "hardware": { "...": "..." },
+  "os": { "...": "..." },
+  "software": [], "services": [], "drivers": [], "tasks": [],
+  "network": { "adapters": [], "routes": [], "listeners": [], "connections": [] },
+  "accounts": { "users": [], "groups": [] },
+  "policy": { "gpos": [], "rsop": { "...": "..." }, "local": { "...": "..." } },
+  "security": { "products": [], "defender": {}, "encryption": {}, "...": "..." },
+  "resources": { "cpu": {}, "memory": {}, "volumes": [], "top": [] }
+}
+```
+
+Budget and controls:
+
+- Target **≤ 4 MB** JSON per host (≈ 500 KB sealed/gzipped); hard stop at 8 MB
+  with `truncated` set and a reason per domain.
+- `--asset-detail=off|summary|full` (default `summary`): `summary` keeps counts
+  and top-N per domain; `full` keeps the arrays. This is what makes a 5 000-host
+  fleet affordable.
+- Storage: `asset_snapshots` (one row per report, hash of the normalised doc) +
+  `asset_items` (typed, indexed rows for search) + deltas computed on ingest.
+  Retention follows the existing report retention.
+- The existing `evidence_depth` semantics apply per domain: `AuthoritativePrimary`
+  (CIM/registry), `AuthoritativeFallback` (gpresult parsing), `DegradedPartial`
+  (nothing readable) — never silently empty.
+
+---
+
+## 6. Transport and "OPSEC"
+
+This is the part where I have to disagree with the brief as written.
+
+**"A custom protocol so nothing can block or monitor our traffic" is not
+achievable, and claiming it would be dishonest.** Facts:
+
+- Any traffic crossing the client's network is subject to their firewall, proxy,
+  TLS inspection, DLP and EDR. A security product that evades the customer's own
+  monitoring looks exactly like malware to that monitoring — and to *their* SOC.
+  If HBS hides from the client's security stack, the client's own incident
+  response will eventually treat HBS as an intruder.
+- Rolling our own crypto protocol is the single most reliable way to ship a
+  vulnerability. The report payload is already AEAD-sealed (AES-256-GCM /
+  ChaCha20-Poly1305, per the existing v2 envelope); the transport should add
+  *standard* channel security, not a bespoke handshake.
+
+**What I recommend instead** (defense in depth, no invented crypto):
+
+1. **Channel:** mTLS with pinned client certificates (or Noise XX if we prefer a
+   non-X.509 handshake), X25519 key agreement, AES-256-GCM/ChaCha20-Poly1305,
+   forward secrecy, replay window. Both are reviewed designs with libraries.
+2. **Inner layer:** keep the existing sealed envelope inside the channel, so a
+   compromised endpoint can't read other hosts' reports and an intercepted
+   channel transcript is useless.
+3. **Integrity and anti-replay:** per-report nonce + monotonic counter, server
+   rejects replays; report signed by the issuance key (already true).
+4. **Privacy in transit:** no plaintext hostnames in the URL path; bounded
+   padding for size obfuscation; no metadata in query strings.
+5. **Operational honesty:** publish exactly what ports/hosts it contacts, support
+   an explicit allow-list entry for the client SOC, and document TLS interception
+   behaviour (fail closed vs pinned). "Unblockable" is replaced by "predictable,
+   allow-listable, and confidential".
+
+If the client insists on traffic that their own controls cannot see, that is a
+policy/consent decision for them to make in writing (and it may breach their
+security policy) — not something a protocol choice can deliver. I will not build
+"evade the customer's EDR" into a product without that documented sign-off.
+
+The same applies to screen share and remote modification: they are **remote
+control** features. They need (a) an explicit, auditable consent flow on the
+endpoint, (b) a separate authorization model, (c) a different agent lifetime,
+and (d) their own threat model. Sliding them into the read-only scanner would
+destroy the guarantee the rest of the product rests on.
+
+---
+
+## 7. Later: modification and screen share (shape only)
+
+When the client is ready, the clean split is:
+
+- **HBS Scanner** (today): read-only, one-shot, single file out. Unchanged.
+- **HBS Agent** (new, opt-in install): long-lived, outbound-only channel,
+  capability tokens issued per action (`service.restart`, `software.remove`,
+  `policy.apply`, `screen.view`), every action approved by a policy in the
+  dashboard (who may do what, to which hosts, with what approval), fully audited,
+  and revocable per host. Screen share runs inside the same channel with an
+  on-screen session indicator the local user can see and stop.
+
+Do not merge the two binaries. "The scanner can also modify things" is how a
+compliance tool becomes an unmanageable remote-access trojan.
+
+---
+
+## 8. Delivery plan
+
+| Phase | Content | Acceptance |
+|---|---|---|
+| **P0** (2–3 d) | Report `assets` skeleton: version, capabilities, counts; collect hardware/OS/volumes/adapters on Linux + Windows behind `--asset-detail`; size/redaction tests. | Smoke scan emits `assets` ≤ 1 MB at `summary`; old dashboard still ingests; `cargo test` green on both targets. |
+| **P1** (1 wk) | Software, services, drivers, tasks, patches, accounts/groups, listeners/connections, resources. Provenance + caps + truncation everywhere. | Fixture tests per domain on both platforms; `full` detail under 4 MB on a real Windows host; Wine smoke shows 0 errors. |
+| **P2** (1 wk) | Dashboard storage + query: snapshots, typed items, search, host asset page with domain sections and "why missing" reasons; deltas vs previous scan. | `bun test` coverage for ingest/search/delta; E2E for the asset page; 1 000-item search < 150 ms. |
+| **P3** (1 wk) | Policy/GPO/RSoP, AV/EDR/XDR/DLP, BitLocker, certificates, drivers signature/vulnerable-driver match, RDSoP diff across hosts. | Parsers unit-tested against captured fixture output; Win10/11 + Server 2019/2022 + Debian/RHEL/Ubuntu matrices. |
+| **P4** (1 wk) | Hardening: performance budget, caps tuning, retention, exports (xlsx/pdf), docs, and the transport work in §6 (mTLS/Noise). | Fleet-scale test (1 000 synthetic hosts), transport test suite, documented allow-list. |
+
+Each phase is independently shippable and reversible (additive report key, new
+tables, feature flag in the dashboard).
+
+---
+
+## 9. Decisions needed before P0
+
+1. **Read-only boundary.** Confirm the scanner never grows write paths (my
+   recommendation), and that remote control/screen share ships as a separate
+   agent in a later contract.
+2. **Transport.** mTLS with pinned certs (simplest to operate) or Noise XX (no
+   PKI). Both are fine; a bespoke protocol is not, and "invisible to the
+   client's EDR" cannot be promised.
+3. **Data envelope.** Default `--asset-detail` level and the maximum report size
+   you will accept (affects scan time on large hosts).
+4. **Sensitive collections.** Browser extensions, per-user software, ARP/
+   neighbour tables and process lists are useful but privacy-sensitive; confirm
+   which are in scope for the client's policy.
+5. **Windows coverage matrix.** Which OS versions must be supported (and whether
+   Server Core, where RSAT/gpresult is absent, is in scope).
