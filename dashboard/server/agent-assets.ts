@@ -227,10 +227,12 @@ export function agentHostHistory(
 
 export type AgentAssetAuth = { requireRole: (...roles: string[]) => MiddlewareHandler };
 
-export function registerAgentAssetRoutes(app: Hono<any>, db: Database, auth: AgentAssetAuth): void {
-  const read = auth.requireRole("super_admin", "auditor", "viewer");
-
-  // ---- agent push (API token, no session) ---------------------------------
+/**
+ * The push route authenticates with an API token, so it must be registered
+ * *before* the session middleware (`app.use("/api/*", requireAuth)`); otherwise
+ * the browser-session guard rejects the agent. The read routes stay behind it.
+ */
+export function registerAgentIngestRoute(app: Hono<any>, db: Database): void {
   app.post("/api/agent/asset", async (c) => {
     const header = c.req.header("authorization") ?? "";
     const token = header.toLowerCase().startsWith("bearer ") ? header.slice(7).trim() : "";
@@ -260,8 +262,12 @@ export function registerAgentAssetRoutes(app: Hono<any>, db: Database, auth: Age
     touchApiToken(db, apiToken.id);
     return c.json({ ok: true, duplicate: stored.duplicate, host: stored.host, seq: stored.seq }, stored.duplicate ? 200 : 201);
   });
+}
 
-  // ---- fleet view ---------------------------------------------------------
+/** Session-gated reads: fleet view and one host's current/previous snapshot. */
+export function registerAgentAssetRoutes(app: Hono<any>, db: Database, auth: AgentAssetAuth): void {
+  const read = auth.requireRole("super_admin", "auditor", "viewer");
+
   app.get("/api/agent/assets", read, (c) => c.json({ hosts: listAgentHosts(db) }));
 
   app.get("/api/agent/assets/:host", read, (c) => {

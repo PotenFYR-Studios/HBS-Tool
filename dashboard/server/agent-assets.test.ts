@@ -9,6 +9,7 @@ import {
   listAgentHosts,
   parseAgentPush,
   registerAgentAssetRoutes,
+  registerAgentIngestRoute,
   storeAgentSnapshot,
 } from "./agent-assets";
 
@@ -29,6 +30,7 @@ function harness() {
       }) as MiddlewareHandler,
   };
   const app = new Hono();
+  registerAgentIngestRoute(app, db);
   registerAgentAssetRoutes(app, db, auth);
   return { db, app, token: minted.result.token, tokenId: minted.result.id };
 }

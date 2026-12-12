@@ -20,7 +20,7 @@ import { registerApiTokenRoutes } from "./api-tokens";
 import { registerSlaRoutes } from "./sla";
 import { registerAttackRoutes } from "./attack";
 import { registerInventoryRoutes } from "./inventory";
-import { registerAgentAssetRoutes } from "./agent-assets";
+import { registerAgentAssetRoutes, registerAgentIngestRoute } from "./agent-assets";
 import { reportEvents } from "./sse";
 import { streamSSE } from "hono/streaming";
 
@@ -239,6 +239,9 @@ app.post("/api/ingest", async (c) => {
   return c.json(result, result.ok ? 200 : 400);
 });
 
+// --- token-gated API (registered before the session guard) ---
+registerAgentIngestRoute(app, db);
+
 // --- session-gated API ---
 const campaignAuth: CampaignAuth = {
   requireRole: (...roles) => requireRole(...(roles as Parameters<typeof requireRole>)) as never,
@@ -316,7 +319,7 @@ registerSlaRoutes(app, db, campaignAuth);
 registerAttackRoutes(app, db, campaignAuth);
 // Attack-surface inventory (listening services / accounts) with per-host deltas.
 registerInventoryRoutes(app, db, campaignAuth);
-// Asset agent: 24/7 snapshots pushed by the installed hbs-agent service.
+// Asset agent read views (session-gated; the push route is registered above).
 registerAgentAssetRoutes(app, db, campaignAuth);
 // API tokens for CI uploads: mint/list/revoke (super_admin) — the tokens
 // authenticate POST /api/ingest alongside campaign push tokens.
