@@ -3,6 +3,7 @@ import {
   Activity,
   BookOpen,
   CalendarClock,
+  Boxes,
   Crosshair,
   Network,
   FolderKanban,
@@ -27,6 +28,7 @@ export type RouteKey =
   | "surface"
   /** Deep-linked report comparison; not in the sidebar. */
   | "compare"
+  | "assets"
   | "treatment"
   | "telemetry"
   | "standards"
@@ -144,6 +146,14 @@ export const NAV_ITEMS: NavItem[] = [
     group: "analyze",
     description: "Listening services, accounts, and exposure with deltas per host",
     keywords: ["surface", "ports", "listening", "exposure", "accounts", "inventory", "delta"],
+  },
+  {
+    key: "assets",
+    label: "Asset Inventory",
+    icon: Boxes,
+    group: "analyze",
+    description: "Continuous hardware, software, network and posture inventory from the hbs-agent service",
+    keywords: ["assets", "inventory", "agent", "hardware", "software", "services", "patches"],
   },
   {
     key: "executive",

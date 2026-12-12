@@ -410,6 +410,27 @@ export const MIGRATIONS: Migration[] = [
       `CREATE INDEX IF NOT EXISTS idx_tokens_hash ON tokens(token_hash)`,
     ],
   },
+  {
+    // Asset-agent snapshots: the 24/7 `hbs-agent` pushes its inventory here.
+    // The document is stored whole (the dashboard re-derives counts/deltas from
+    // it) with a hash + `(host, seq)` uniqueness so a retried push is a no-op
+    // instead of a duplicate row.
+    version: 7,
+    up: [
+      `CREATE TABLE IF NOT EXISTS agent_snapshots (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        host TEXT NOT NULL,
+        agent_version TEXT,
+        seq INTEGER NOT NULL,
+        collected_at TEXT,
+        received_at TEXT NOT NULL,
+        doc_sha256 TEXT NOT NULL,
+        doc_json TEXT NOT NULL,
+        UNIQUE (host, seq)
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_agent_snapshots_host ON agent_snapshots(host, received_at DESC)`,
+    ],
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;
