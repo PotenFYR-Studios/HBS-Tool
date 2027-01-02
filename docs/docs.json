@@ -401,6 +401,1259 @@
           "alt": "HBS-Tool · Campaigns"
         }
       ]
+    },
+    {
+      "slug": "dashboard",
+      "title": "Dashboard",
+      "summary": "Precedence is CLI flag > sealed config > environment > default. The installer writes hbs.env; the server seals that choice into an encrypted, authenticated config file on first run. From then on, Admin → Hosting edits the sealed file, mirrors the non-secret values back into hbs.env for the service manager and tray, and reports when a restart is needed. An edited or transplanted config fails authentication and is ignored, never applied.",
+      "blocks": [
+        {
+          "type": "heading",
+          "text": "Install & run"
+        },
+        {
+          "type": "code",
+          "language": "bash",
+          "text": "cd dashboard\nbun install\nbun run dev # Vite dev server (SPA) + proxies /api to :3000\nbun run build && bun server/index.ts # production single-process"
+        },
+        {
+          "type": "heading",
+          "text": "Hosting & configuration"
+        },
+        {
+          "type": "table",
+          "columns": [
+            "HTTP flag",
+            "Env",
+            "Meaning"
+          ],
+          "rows": [
+            [
+              "--host",
+              "HOST",
+              "Bare --host binds all interfaces (0.0.0.0); --host <addr> binds one; default 127.0.0.1"
+            ],
+            [
+              "--port <n>",
+              "PORT",
+              "Listen port (default 3000)"
+            ],
+            [
+              "--tls-cert / --tls-key",
+              "HBS_TLS_CERT / HBS_TLS_KEY",
+              "Enable TLS (fingerprint printed at startup)"
+            ],
+            [
+              "-",
+              "HBS_DB_PATH",
+              "SQLite path (default server/data/hbs.sqlite)"
+            ],
+            [
+              "-",
+              "HBS_DATA_ROOT",
+              "Keys/artifacts root (default server/data)"
+            ],
+            [
+              "-",
+              "HBS_CONFIG_FILE",
+              "Sealed config path (default <data root>/hbs.config)"
+            ],
+            [
+              "-",
+              "HBS_CONFIG_KEY",
+              "Config encryption key as 64 hex chars (default: a 0600 config.key beside it)"
+            ]
+          ]
+        },
+        {
+          "type": "paragraph",
+          "text": "Info"
+        },
+        {
+          "type": "paragraph",
+          "text": "Precedence is CLI flag > sealed config > environment > default. The installer writes hbs.env; the server seals that choice into an encrypted, authenticated config file on first run. From then on, Admin → Hosting edits the sealed file, mirrors the non-secret values back into hbs.env for the service manager and tray, and reports when a restart is needed. An edited or transplanted config fails authentication and is ignored, never applied."
+        },
+        {
+          "type": "heading",
+          "text": "First run & users"
+        },
+        {
+          "type": "bullets",
+          "items": [
+            "No account is created for you: the console opens its first-run wizard (Welcome → Administrator → Finish) where you choose the superuser username and password. The desktop app opens the same wizard.",
+            "Unattended installs: HBS_BOOTSTRAP_ADMIN=true creates a super_admin from HBS_ADMIN_USERNAME / HBS_ADMIN_PASSWORD (otherwise a random 20-char password) and prints it once in the CLI.",
+            "Roles: super_admin (all), auditor (campaigns, issuances, ingest, treatment, exports), viewer (read-only)."
+          ]
+        },
+        {
+          "type": "heading",
+          "text": "Hardening & endpoint security"
+        },
+        {
+          "type": "bullets",
+          "items": [
+            "Passwords: Argon2id (64 MiB, 3 passes, per-hash salt) peppered with a secret kept outside the database - a leaked database alone verifies nothing.",
+            "Sessions: tokens stored hashed; cookie HttpOnly + SameSite=Lax + Secure under TLS; cross-origin writes rejected; API responses no-store.",
+            "Browser: strict Content-Security-Policy, with the single inline theme-guard script allowed by hash rather than unsafe-inline.",
+            "Endpoints: read-only scans, no admin rights, no injection, no credential or LSASS access, no packet capture, no obfuscation - allowlisting recipes for Defender, CrowdStrike, SentinelOne, Cortex XDR and Gatekeeper are in docs/security/edr-compatibility.md."
+          ]
+        },
+        {
+          "type": "heading",
+          "text": "Workflow"
+        },
+        {
+          "type": "bullets",
+          "items": [
+            "Campaign + location (creation can include the first location atomically).",
+            "Issuance - a unique random extractor_id and independent X25519 keypair; the dashboard patches the binary and stores the immutable artifact + SHA-256.",
+            "Download - token or session authenticated; streams the exact stored bytes and verifies the hash.",
+            "Scan - air-gapped by default, or --push.",
+            "Ingest - bounds → issuance resolution → token auth → AEAD decrypt + bounded decompress → schema/identity cross-binding → dedupe → one transaction → SSE report-arrived.",
+            "Triage - treatment workflow with audit history; owners, due dates, justifications.",
+            "Export - Excel, CSV, PDF (executive + technical), Word, diagnostic bundle."
+          ]
+        },
+        {
+          "type": "heading",
+          "text": "Console pages"
+        },
+        {
+          "type": "table",
+          "columns": [
+            "Page",
+            "Audience",
+            "What it does"
+          ],
+          "rows": [
+            [
+              "Executive Summary",
+              "management",
+              "Board one-pager, risk gauge, top risks, presentation mode, print/Save as PDF"
+            ],
+            [
+              "Overview",
+              "all",
+              "KPI tiles with drill-down, risk trend, severity donut, top failing checks"
+            ],
+            [
+              "Campaigns",
+              "all",
+              "Campaign workspace, scope selector (latest / report / date range)"
+            ],
+            [
+              "Locations & Hosts",
+              "sysadmin",
+              "Location cards, host inventory, download snippets, batch drop-zone upload"
+            ],
+            [
+              "Findings",
+              "analyst",
+              "Filters (URL-canonical), By Host / By Check pivots, saved views"
+            ],
+            [
+              "Remediation",
+              "sysadmin",
+              "Failing checks grouped into action items with copyable fix commands + exports"
+            ],
+            [
+              "Telemetry",
+              "analyst",
+              "Scan/ingest percentiles, coverage trend, adoption bars, freshness/SLA"
+            ],
+            [
+              "Standards",
+              "analyst/auditor",
+              "CIS / NIST 800-53 / ISO 27001 / PCI-DSS coverage matrix"
+            ],
+            [
+              "Treatment",
+              "auditor",
+              "State board (open/accepted_risk/false_positive/remediated) with history"
+            ],
+            [
+              "Admin",
+              "super_admin",
+              "Users, hosting settings, issuance keys, retention, audit log, encrypted backup/restore"
+            ]
+          ]
+        },
+        {
+          "type": "paragraph",
+          "text": "Info"
+        },
+        {
+          "type": "paragraph",
+          "text": "Admin → Hosting edits the bind address, port and TLS. Saving seals the change immediately and shows a restart banner across the console; restart with hbs restart or the tray (Start / Restart). The desktop app window is the console itself: lifecycle lives in the tray menu and the hbs command."
+        },
+        {
+          "type": "heading",
+          "text": "Key API endpoints"
+        },
+        {
+          "type": "code",
+          "language": "text",
+          "text": "GET /api/health\nPOST /api/auth/setup | /api/auth/login | /api/auth/logout GET /api/auth/status\nGET /api/campaigns POST /api/campaigns\nPOST /api/campaigns/:id/locations/:loc/issuances GET (list)\nGET /api/issuances/:id/download?token=…\nPOST /api/ingest (extractor push; Bearer push token)\nPOST /api/reports/upload (multipart batch, ≤32 files; session)\nGET /api/events (SSE report-arrived)\nGET /api/overview | /api/findings | /api/remediation | /api/telemetry | /api/standards | /api/treatment\nGET /api/admin/settings PUT /api/admin/settings (hosting; super_admin)\nGET /api/export/report/:id?format=xlsx|csv|pdf|docx[&template=executive|technical]\nGET /api/export/campaign/:id?format=…"
+        },
+        {
+          "type": "paragraph",
+          "text": "Info"
+        },
+        {
+          "type": "paragraph",
+          "text": "Cross-cutting: command palette (Ctrl/⌘-K), live SSE activity + notifications, light/dark theme, table twins for every chart, and a print stylesheet."
+        }
+      ]
+    },
+    {
+      "slug": "extractor",
+      "title": "Extractor",
+      "summary": "Hidden/internal: --elevated-child (relaunch guard) and, debug builds only, --dev-insecure-key <64-hex> - never present in release builds.",
+      "blocks": [
+        {
+          "type": "heading",
+          "text": "Build"
+        },
+        {
+          "type": "code",
+          "language": "bash",
+          "text": "cd extractor\ncargo build # debug (includes the hidden --dev-insecure-key)\ncargo build --release # LTO, stripped, panic=abort, opt-level=z"
+        },
+        {
+          "type": "heading",
+          "text": "Command-line flags"
+        },
+        {
+          "type": "table",
+          "columns": [
+            "Flag",
+            "Meaning"
+          ],
+          "rows": [
+            [
+              "--list-checks",
+              "Print every registered testcase (id, severity, category, title) and exit"
+            ],
+            [
+              "--only <IDS>",
+              "Run only these check IDs (comma-separated)"
+            ],
+            [
+              "--category <NAME>",
+              "Run only one category (e.g. SSH, Account Policy, Server Config)"
+            ],
+            [
+              "--min-severity <LEVEL>",
+              "Skip checks below critical | high | medium | low | informational"
+            ],
+            [
+              "--out <PATH>",
+              "Report path. Default: beside the extractor binary, never the CWD"
+            ],
+            [
+              "--push <URL>",
+              "Also POST the sealed report to a dashboard (http(s)://…/api/ingest)"
+            ],
+            [
+              "--push-token-file <PATH>",
+              "Read-only file with the push token (mutually exclusive with HBS_PUSH_TOKEN)"
+            ],
+            [
+              "--elevate",
+              "Ask once for elevation to run admin-only checks (Windows UAC; Linux guidance)"
+            ],
+            [
+              "--no-elevate",
+              "Never request elevation"
+            ],
+            [
+              "--no-pause",
+              "Do not pause at the end (scripted/CI runs)"
+            ],
+            [
+              "--quiet",
+              "Suppress progress output (machine-readable lines)"
+            ]
+          ]
+        },
+        {
+          "type": "paragraph",
+          "text": "Note"
+        },
+        {
+          "type": "paragraph",
+          "text": "Hidden/internal: --elevated-child (relaunch guard) and, debug builds only, --dev-insecure-key <64-hex> - never present in release builds."
+        },
+        {
+          "type": "heading",
+          "text": "Environment variables"
+        },
+        {
+          "type": "table",
+          "columns": [
+            "Variable",
+            "Effect"
+          ],
+          "rows": [
+            [
+              "HBS_PUSH_TOKEN",
+              "Push token (only read when --push is used)"
+            ]
+          ]
+        },
+        {
+          "type": "paragraph",
+          "text": "Supplying both HBS_PUSH_TOKEN and --push-token-file is an error. The token never appears in argv, the URL, logs, the self-audit, the report, or the keyslot."
+        },
+        {
+          "type": "heading",
+          "text": "Output & exit codes"
+        },
+        {
+          "type": "bullets",
+          "items": [
+            "Output: one sealed .hbs file, written next to the extractor binary by default, or to --out. It is the only file written on the target.",
+            "0 - success",
+            "2 - unissued/placeholder or expired keyslot",
+            "3 - no checks matched the filters, sealing/write failure, or push-token configuration error",
+            "A network push failure does not fail the scan: the local report is kept and the summary shows a push-failed status."
+          ]
+        },
+        {
+          "type": "heading",
+          "text": "Least privilege"
+        },
+        {
+          "type": "paragraph",
+          "text": "Scans always start unprivileged. Admin-only checks run only under an explicit --elevate (a single Windows UAC consent; Linux never invokes sudo). Declined elevation does not abort: remaining checks use read-only fallbacks and unresolved results become DegradedPartial."
+        },
+        {
+          "type": "heading",
+          "text": "Strict read-only guarantee"
+        },
+        {
+          "type": "paragraph",
+          "text": "Only query-style, allowlisted commands run; secedit /export, temp-file exports, redirects, shell interpreters, and state-changing or network-capable probes are rejected before spawn. DNS/remote forms are refused. The single write on the target is the sealed report. Every attempted read/command is recorded before it happens and included in the report."
+        }
+      ]
+    },
+    {
+      "slug": "first-scan",
+      "title": "First Scan",
+      "summary": "This walkthrough takes one dashboard machine and one target server (here: Ubuntu) from nothing to a reviewed, exported report. Every step except copying files is a click in the browser.",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "text": "This walkthrough takes one dashboard machine and one target server (here: Ubuntu) from nothing to a reviewed, exported report. Every step except copying files is a click in the browser."
+        },
+        {
+          "type": "heading",
+          "text": "Step 1: start the dashboard (5 minutes, one time)"
+        },
+        {
+          "type": "paragraph",
+          "text": "on the machine that will store the reports"
+        },
+        {
+          "type": "code",
+          "language": "bash",
+          "text": "curl -fsSL https://raw.githubusercontent.com/PotenFYR-Studios/HBS-Tool/main/scripts/install.sh | bash"
+        },
+        {
+          "type": "paragraph",
+          "text": "The installer finishes with the console address (http://127.0.0.1:3000 on this machine). Open it in a browser: the first-run wizard asks you to choose the superuser username and password, then signs you in. Nothing is generated for you, so there is no temporary password to copy."
+        },
+        {
+          "type": "heading",
+          "text": "Step 2: campaign, location, extractor (2 minutes)"
+        },
+        {
+          "type": "bullets",
+          "items": [
+            "Campaigns → New campaign → name it (e.g. \"First look\") → add a location (e.g. \"Office\").",
+            "Open the campaign → Locations & Hosts → Generate extractor.",
+            "Platform: linux-amd64 (or windows-amd64 for Windows servers) → download the binary."
+          ]
+        },
+        {
+          "type": "paragraph",
+          "text": "Info"
+        },
+        {
+          "type": "paragraph",
+          "text": "The downloaded file is tied to this issuance: it expires on schedule, can be revoked from the same page, and its reports can only be decrypted by this dashboard."
+        },
+        {
+          "type": "heading",
+          "text": "Step 3: scan the target server (2 minutes)"
+        },
+        {
+          "type": "paragraph",
+          "text": "copy the binary to the server, then on the server"
+        },
+        {
+          "type": "code",
+          "language": "bash",
+          "text": "chmod +x hbs-extractor\n./hbs-extractor --no-elevate --quiet"
+        },
+        {
+          "type": "paragraph",
+          "text": "Unprivileged, offline, and done in about two minutes for the full catalog. It leaves exactly one new file next to itself: hbs-report-*.hbs. Copy that file back to the dashboard machine."
+        },
+        {
+          "type": "heading",
+          "text": "Step 4: upload and see results (1 minute)"
+        },
+        {
+          "type": "paragraph",
+          "text": "Back in the browser: Locations & Hosts → drop the .hbs into the upload zone. The host appears within seconds and the console notifies you when ingestion finishes. Then look at:"
+        },
+        {
+          "type": "bullets",
+          "items": [
+            "Overview: KPI tiles and the severity donut for what was just ingested.",
+            "Remediation: the concrete fix list, ordered by severity, with copyable commands.",
+            "Executive Summary: the same result as a one-page narrative, ready to print or save as PDF."
+          ]
+        },
+        {
+          "type": "heading",
+          "text": "Step 5: what to do next"
+        },
+        {
+          "type": "bullets",
+          "items": [
+            "Add more locations and generate one extractor per site; batch-upload a whole fleet of reports at once (up to 32 files per drop).",
+            "Fix something on the server, scan it again, upload: previously open findings that now pass are auto-resolved, and the diff is kept per host.",
+            "Record accepted risks on the Treatment board so they stop counting as open findings.",
+            "Invite teammates as auditor or viewer under Admin → Users; everyone works in the browser."
+          ]
+        },
+        {
+          "type": "paragraph",
+          "text": "Tip"
+        },
+        {
+          "type": "paragraph",
+          "text": "Report did not arrive? Run the extractor without --quiet to see progress, and check the Troubleshooting section of the README. Push failures never lose data: the local report is always kept."
+        }
+      ]
+    },
+    {
+      "slug": "getting-started",
+      "title": "Getting Started",
+      "summary": "The dashboard runs on the machine you manage scans from (a workstation or server) and stores all data locally. Nothing else is required: the console engine ships as a single prebuilt binary - no Bun, Node, Rust or admin rights needed. The installer downloads the right asset for your OS and architecture, verifies its checksum, sets it up as a background service and prints the console address when done:",
+      "blocks": [
+        {
+          "type": "heading",
+          "text": "1. Install and open the dashboard"
+        },
+        {
+          "type": "paragraph",
+          "text": "The dashboard runs on the machine you manage scans from (a workstation or server) and stores all data locally. Nothing else is required: the console engine ships as a single prebuilt binary - no Bun, Node, Rust or admin rights needed. The installer downloads the right asset for your OS and architecture, verifies its checksum, sets it up as a background service and prints the console address when done:"
+        },
+        {
+          "type": "paragraph",
+          "text": "Linux / macOS"
+        },
+        {
+          "type": "code",
+          "language": "bash",
+          "text": "curl -fsSL https://raw.githubusercontent.com/PotenFYR-Studios/HBS-Tool/main/scripts/install.sh | bash"
+        },
+        {
+          "type": "paragraph",
+          "text": "Windows (PowerShell)"
+        },
+        {
+          "type": "code",
+          "language": "powershell",
+          "text": "irm https://raw.githubusercontent.com/PotenFYR-Studios/HBS-Tool/main/scripts/install.ps1 | iex"
+        },
+        {
+          "type": "paragraph",
+          "text": "Open http://127.0.0.1:3000 on the machine running the dashboard. The default install is local-only. To reach the console from another computer, answer yes to \"Publish the dashboard on your local network?\" during install (or pass --expose / -Expose) and open https://<dashboard-ip>:3000 from any browser on that network."
+        },
+        {
+          "type": "paragraph",
+          "text": "The installer runs a short wizard first (arrow keys, Enter accepts each suggestion): what to install (full - engine + tray + shortcuts + desktop app; dashboard only; or desktop app only), install location, dashboard port, whether to publish on the local network, and whether to serve HTTPS with TLS (self-signed automatically when openssl is present). Then the desktop shortcut, start at login, and tray icon. Every question has a flag (--mode full|dashboard|desktop, --expose / --host, --tls / --tls-cert / --tls-key, --desktop-icon, --autostart, --tray, --desktop-app, -y for non-interactive installs) and the same wizard runs on Windows, macOS and Linux. HBS then behaves like any installed application: application-menu / Start-menu entry, desktop icon, tray icon, launch-at-login. Uninstall with hbs uninstall (--purge also deletes data) or Settings > Apps on Windows."
+        },
+        {
+          "type": "paragraph",
+          "text": "Tip"
+        },
+        {
+          "type": "paragraph",
+          "text": "Change hosting later without touching the installer: Admin → Hosting in the console. It writes the sealed configuration and tells you when a restart is required; restart with hbs restart or the tray."
+        },
+        {
+          "type": "bullets",
+          "items": [
+            "Control it any time with: hbs start|stop|restart|status|logs|open|app|tray|autostart|update.",
+            "Uninstall with: hbs uninstall (add --purge to delete the data too), or Settings > Apps on Windows.",
+            "Upgrading never touches your data: reports and the database live in the data directory, not the app directory."
+          ]
+        },
+        {
+          "type": "paragraph",
+          "text": "Info"
+        },
+        {
+          "type": "paragraph",
+          "text": "On first launch the console opens its setup wizard: you choose the superuser username and password there, and it signs you in. The desktop app opens the same wizard. Nothing is created for you, so there is no generated password to copy."
+        },
+        {
+          "type": "heading",
+          "text": "2. Create a campaign and generate an extractor"
+        },
+        {
+          "type": "paragraph",
+          "text": "Three levels: Campaign (the review, e.g. \"Acme Q3\") → Location (a site, e.g. \"DC-East\") → Issuance (one extractor binary locked to that campaign/location with its own encryption key and expiry)."
+        },
+        {
+          "type": "bullets",
+          "items": [
+            "Sign in and open Campaigns.",
+            "Click New campaign, give it a name, and add your first location.",
+            "Open the campaign, go to Locations & Hosts, and click Generate extractor.",
+            "Pick the platform of the machines you will scan (linux-amd64 or windows-amd64) and download the file. Reports it produces can only be opened by this dashboard."
+          ]
+        },
+        {
+          "type": "heading",
+          "text": "3. Scan a server (offline, read-only)"
+        },
+        {
+          "type": "paragraph",
+          "text": "Copy the extractor to the target server any way you already use (SCP, USB stick, network share) and run it there:"
+        },
+        {
+          "type": "code",
+          "language": "bash",
+          "text": "# Linux (amd64), unprivileged; report lands beside the binary\n./hbs-extractor --no-elevate --quiet # Windows (PowerShell/cmd)\nhbs-extractor.exe --no-elevate --quiet"
+        },
+        {
+          "type": "paragraph",
+          "text": "Tip"
+        },
+        {
+          "type": "paragraph",
+          "text": "That is the whole scan: strictly read-only, no internet access, exactly one file written (hbs-report-*.hbs). On Windows, double-clicking the .exe also works; use --elevate for admin-only checks (declining the UAC prompt is safe)."
+        },
+        {
+          "type": "heading",
+          "text": "4. Get the report into the dashboard"
+        },
+        {
+          "type": "bullets",
+          "items": [
+            "Manual upload (default): copy the .hbs file back, open Campaigns → your campaign → Locations & Hosts, and drag it into the drop zone (batch uploads up to 32 files).",
+            "Direct push (optional): copy the push token from the issuance page and run the extractor with --push https://<dashboard-host>:3000/api/ingest. This is the only situation in which the extractor touches the network."
+          ]
+        },
+        {
+          "type": "paragraph",
+          "text": "The host appears immediately via live notification. Campaign and location are derived from the issuance, and re-scanning a server auto-resolves findings that now pass."
+        },
+        {
+          "type": "heading",
+          "text": "5. Read the results"
+        },
+        {
+          "type": "table",
+          "columns": [
+            "You are...",
+            "Open...",
+            "You get..."
+          ],
+          "rows": [
+            [
+              "Management",
+              "Executive Summary",
+              "One-page risk overview, plain-language narrative, print/PDF for the board"
+            ],
+            [
+              "Sysadmin",
+              "Remediation",
+              "Every failing check grouped into fix actions with copyable commands"
+            ],
+            [
+              "Analyst",
+              "Findings",
+              "Filter/pivot by host or check, open evidence, diff hosts against each other"
+            ],
+            [
+              "Auditor",
+              "Standards + Treatment",
+              "CIS / NIST 800-53 / ISO 27001 / PCI-DSS coverage, accepted-risk board"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "security-model",
+      "title": "Security Model",
+      "summary": "Magic HBSKSLOT, version, flags, key id, campaign/extractor IDs, issued/expiry timestamps, 32-byte recipient public key, zero pad, SHA-256 checksum. Strict validation rejects absent/duplicate slots, nonzero flags/reserved/pad, nil IDs or key, and issued_at >= expiry. The checksum detects corruption, not trust.",
+      "blocks": [
+        {
+          "type": "heading",
+          "text": ".hbs v2 envelope (93-byte header, little-endian)"
+        },
+        {
+          "type": "code",
+          "language": "text",
+          "text": "0 4 magic \"HBS2\"\n4 2 version (u16 = 2)\n6 1 suite (0 = X25519+HKDF-SHA256+ChaCha20-Poly1305, 1 = …+AES-256-GCM)\n7 2 key_id (u16)\n9 16 extractor_id\n25 16 scan_id\n41 32 ephemeral X25519 public key\n73 12 nonce\n85 8 ciphertext length (u64)\n93 .. AEAD(zstd(report JSON)) + 16-byte tag"
+        },
+        {
+          "type": "bullets",
+          "items": [
+            "The entire header is AEAD AAD → tampering with routing fails authentication.",
+            "key = HKDF-SHA256(X25519(eph, recipient), salt = scan_id||eph_pub, info = \"HBS-report-v2\"||suite||key_id_le||extractor_id).",
+            "The dashboard keeps a bounded HBS1 ingest path for migration only and never issues v1."
+          ]
+        },
+        {
+          "type": "heading",
+          "text": "Keyslot (512 bytes, patched per issuance)"
+        },
+        {
+          "type": "paragraph",
+          "text": "Magic HBSKSLOT, version, flags, key id, campaign/extractor IDs, issued/expiry timestamps, 32-byte recipient public key, zero pad, SHA-256 checksum. Strict validation rejects absent/duplicate slots, nonzero flags/reserved/pad, nil IDs or key, and issued_at >= expiry. The checksum detects corruption, not trust."
+        },
+        {
+          "type": "heading",
+          "text": "Self-diagnosing report"
+        },
+        {
+          "type": "bullets",
+          "items": [
+            "results[] - status, severity, evidence, location, repro, impact, recommendation, references, fallbackLog, evidenceBlocks, runContext.",
+            "selfAudit.attempts[] - every file read / command / registry / API query with kind, redacted source, status, exitCode, bytes, durationMs, and evidenceRef linking a finding to the log line that produced it.",
+            "diagnostics - environment/hypervisor, catalog fingerprint, privilege, peak RSS, phase durations, missingData, and a bounded human-readable log.",
+            "All strings are redacted and size-bounded before sealing."
+          ]
+        },
+        {
+          "type": "heading",
+          "text": "Sealed hosting configuration"
+        },
+        {
+          "type": "paragraph",
+          "text": "Hosting settings (bind address, port, TLS paths) live in an AES-256-GCM envelope with the header as AAD: hbs.config, keyed by a 0600 config.key beside it or HBS_CONFIG_KEY from a secret manager. The tag makes the file tamper-evident - a flipped byte, an edited port or a config copied from another install fails authentication and is ignored, never applied. This is at-rest encryption and tamper detection for anyone who can read or write the file without owning the service account; it is not a defence against an attacker who already runs as that account."
+        },
+        {
+          "type": "heading",
+          "text": "Honest security statement"
+        },
+        {
+          "type": "paragraph",
+          "text": "Sealed reports provide confidentiality and integrity under modern, audited cryptography (X25519, HKDF-SHA256, ChaCha20-Poly1305 or AES-256-GCM) assuming the dashboard's private keys stay protected, the OS RNG is sound, and endpoint memory is secure. We make no \"unbreakable\" claim. The extractor binary contains only a public key and cannot decrypt anything; a binary cannot be encrypted while still executable, so its logic remains reverse-engineerable even though release builds are stripped. HBS deliberately ships no packer and no string obfuscation - that keeps endpoint security products from scoring it as malicious."
+        }
+      ]
+    },
+    {
+      "slug": "testcases",
+      "title": "Testcases",
+      "summary": "368 testcases - Linux LIN-* (165), Windows WIN-* (153), and shared GEN-* (50). Checks are applicability-gated, not duplicated: a Linux host runs ~215, a Windows host ~200; the union is 368.",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "text": "368 testcases - Linux LIN-* (165), Windows WIN-* (153), and shared GEN-* (50). Checks are applicability-gated, not duplicated: a Linux host runs ~215, a Windows host ~200; the union is 368."
+        },
+        {
+          "type": "table",
+          "columns": [
+            "Family",
+            "Count",
+            "Coverage"
+          ],
+          "rows": [
+            [
+              "LIN-FS",
+              "15",
+              "Partitions (/tmp, /var, /home, …), mount options, bootloader perms, core dumps"
+            ],
+            [
+              "LIN-SV",
+              "10",
+              "Legacy/inetd services, telnet/rsh/tftp clients absent, MTA posture"
+            ],
+            [
+              "LIN-NET",
+              "20",
+              "IP forwarding, ICMP, rp_filter, redirects, syncookies, IPv6"
+            ],
+            [
+              "LIN-FW",
+              "5",
+              "firewalld/ufw/nftables/iptables default-deny"
+            ],
+            [
+              "LIN-LOG",
+              "14",
+              "rsyslog/journald config, permissions, rotation, remote forwarding"
+            ],
+            [
+              "LIN-AU",
+              "12",
+              "auditd rules, immutability, retention"
+            ],
+            [
+              "LIN-SSH",
+              "15",
+              "sshd: root login, ciphers/MACs/KEX, auth limits, forwarding"
+            ],
+            [
+              "LIN-PAM",
+              "14",
+              "pwquality, faillock, pwhistory, password ageing, sudo policy"
+            ],
+            [
+              "LIN-USER",
+              "20",
+              "passwd/shadow/group perms, UID 0 uniqueness, umask, home perms"
+            ],
+            [
+              "LIN-TH",
+              "40",
+              "Kernel attack surface (eBPF, userns, io_uring, kptr/dmesg, lockdown), persistence hunting, containers/EOL/currency"
+            ],
+            [
+              "WIN-ACC",
+              "14",
+              "Account policy (length/age/history/lockout, LSA restrictions, admins)"
+            ],
+            [
+              "WIN-AU",
+              "10",
+              "Audit subcategories via auditpol /get (never secedit /export)"
+            ],
+            [
+              "WIN-SEC",
+              "22",
+              "UAC, LM/NTLM, SMB signing, screen lock, legal notice, SMBv1"
+            ],
+            [
+              "WIN-UR",
+              "16",
+              "User rights via read-only LSA policy APIs"
+            ],
+            [
+              "WIN-EVT",
+              "6",
+              "Event log sizes/retention/permissions"
+            ],
+            [
+              "WIN-DEF",
+              "10",
+              "Defender AV + ASR + update posture"
+            ],
+            [
+              "WIN-SVC",
+              "20",
+              "Legacy/unnecessary services (Telnet, TFTP, RemoteRegistry, Spooler, …)"
+            ],
+            [
+              "WIN-REG",
+              "10",
+              "Registry/filesystem ACLs, Run keys, unquoted service paths"
+            ],
+            [
+              "WIN-NET",
+              "18",
+              "Firewall profiles, LLMNR/mDNS, RDP, WinRM, LDAP signing, NTLM"
+            ],
+            [
+              "WIN-TH",
+              "27",
+              "Credential protection (LSA PPL, Credential Guard, HVCI, WDigest), ASR, persistence (IFEO, WMI, tasks, netsh), EOL/LAPS"
+            ],
+            [
+              "GEN-INV",
+              "25",
+              "Inventory: ports, packages, users, tasks, shares, patch, TPM/Secure Boot, EDR/backup, identity"
+            ],
+            [
+              "GEN-SRV",
+              "24",
+              "Server config review: time sync, DNS redundancy, updates, backup, log forwarding, pending reboot, certs, firewall, sudo/UAC, free space, swap, LDAP/Kerberos"
+            ]
+          ]
+        },
+        {
+          "type": "paragraph",
+          "text": "Info"
+        },
+        {
+          "type": "paragraph",
+          "text": "There is also one internal self-test (GEN-TOY-001), which is why the GEN family totals 50 (25 + 24 + 1). --list-checks prints the full set; every check degrades (never false-passes) when evidence is unavailable."
+        }
+      ]
+    },
+    {
+      "slug": "validation",
+      "title": "Validation",
+      "summary": "Reference documentation for Validation.",
+      "blocks": [
+        {
+          "type": "heading",
+          "text": "Unit / integration"
+        },
+        {
+          "type": "code",
+          "language": "bash",
+          "text": "cd extractor && cargo test # Rust suite (unit + integration + catalog audit)\ncd dashboard && bun test # Bun backend + frontend unit suite\ncd dashboard && bunx tsc --noEmit # strict TypeScript\ncd dashboard && bunx playwright test # browser E2E (gated by HBS_E2E=1)"
+        },
+        {
+          "type": "heading",
+          "text": "Real-world matrices"
+        },
+        {
+          "type": "code",
+          "language": "bash",
+          "text": "# Linux: static musl extractor inside real distros, root + non-root, --network none\nbash scripts/docker-test/run.sh\nbun run scripts/docker-test/validate-reports.ts # decrypt + assert every sealed report # Linux end-to-end: issue a musl extractor, run it in debian:12, push to dashboard\ncd dashboard && bun run ../scripts/e2e-linux.ts # Windows: Server Core LTSC 2019/2022/2025 via the Docker WINDOWS engine\ncd dashboard && bun run ../scripts/docker-e2e-hosts-windows.ts"
+        },
+        {
+          "type": "heading",
+          "text": "Harness reference"
+        },
+        {
+          "type": "table",
+          "columns": [
+            "Script",
+            "Purpose"
+          ],
+          "rows": [
+            [
+              "scripts/build-all.sh",
+              "Cross-compile the target matrix (+ size gate)"
+            ],
+            [
+              "scripts/docker-test/run.sh",
+              "13-distro Linux sweep, root/non-root, --network none"
+            ],
+            [
+              "scripts/docker-test/validate-reports.ts",
+              "Decrypt every report; assert content + logs"
+            ],
+            [
+              "scripts/docker-e2e-hosts.ts",
+              "Dashboard-hosted Linux sweep (download → run → push/upload)"
+            ],
+            [
+              "scripts/docker-e2e-hosts-windows.ts",
+              "Same for Windows Server Core containers"
+            ],
+            [
+              "scripts/e2e-linux.ts",
+              "Issue → run in debian:12 → push → assert routing/exports"
+            ],
+            [
+              "scripts/e2e-loop.ts",
+              "Windows issued-extractor loop (incl. confidentiality assertions)"
+            ],
+            [
+              "scripts/windows-validate.ts",
+              "Native Windows scan matrix (full/filtered/category/list)"
+            ],
+            [
+              "scripts/check-spa.ts",
+              "SPA serving smoke (root, deep link, assets, API)"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "examples",
+      "title": "Examples",
+      "summary": "The default posture: unprivileged scan, zero network, one sealed report.",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "text": "01"
+        },
+        {
+          "type": "heading",
+          "text": "Linux, non-root, fully offline"
+        },
+        {
+          "type": "paragraph",
+          "text": "The default posture: unprivileged scan, zero network, one sealed report."
+        },
+        {
+          "type": "code",
+          "language": "bash",
+          "text": "# copy the issued extractor to the target any way you like\n./hbs-extractor --no-elevate --quiet # exit 0; hbs-report-*.hbs sits beside the binary\n# deliver it via USB drop / dashboard upload"
+        }
+      ]
+    },
+    {
+      "slug": "license",
+      "title": "License",
+      "summary": "You are free to fork, modify and use HBS Tool for free, for any purpose - including commercial use, and building products or services around it. You may NOT sell the software itself (or a product or service whose value derives entirely or substantially from its functionality) as a paid product.",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "text": "In short"
+        },
+        {
+          "type": "paragraph",
+          "text": "You are free to fork, modify and use HBS Tool for free, for any purpose - including commercial use, and building products or services around it. You may NOT sell the software itself (or a product or service whose value derives entirely or substantially from its functionality) as a paid product."
+        },
+        {
+          "type": "paragraph",
+          "text": "01"
+        },
+        {
+          "type": "heading",
+          "text": "What that means in practice"
+        },
+        {
+          "type": "table",
+          "columns": [
+            "Use",
+            "Status",
+            "Why"
+          ],
+          "rows": [
+            [
+              "Fork, modify, self-host",
+              "Allowed",
+              "Apache-2.0 grants apply exactly as written."
+            ],
+            [
+              "Commercial use inside your company",
+              "Allowed",
+              "Internal use is not resale."
+            ],
+            [
+              "Client engagements using HBS as a tool",
+              "Allowed",
+              "HBS is not the product being sold."
+            ],
+            [
+              "Derivatives that add their own value",
+              "Allowed",
+              "Additive products are fine."
+            ],
+            [
+              "Selling the software itself",
+              "Not allowed",
+              "The Commons Clause restricts resale of the software."
+            ]
+          ]
+        },
+        {
+          "type": "paragraph",
+          "text": "Commons Clause is a narrow condition on top of Apache-2.0, not a switch to a non-free license: every Apache-2.0 grant (use, modification, distribution, patent grant, contributions) applies exactly as written. Only reselling the software itself is off limits. Internal use at your company, client engagements where HBS is a tool rather than the product being sold, and commercial derivatives that add their own value all remain fully permitted."
+        },
+        {
+          "type": "paragraph",
+          "text": "See NOTICE.md (https://github.com/PotenFYR-Studios/HBS-Tool/blob/main/NOTICE.md) for attribution details: referenced standards (CIS Benchmarks, NIST SP 800-53, ISO/IEC 27001, PCI-DSS) are the property of their publishers and are referenced for traceability, never redistributed. All product names, logos, brands and trademarks belong to their respective owners."
+        },
+        {
+          "type": "paragraph",
+          "text": "Questions about licensing? Reach the maintainers via GitHub issues (https://github.com/PotenFYR-Studios/HBS-Tool/issues) or potenfyr.in (https://potenfyr.in)."
+        }
+      ]
+    },
+    {
+      "slug": "project-reference",
+      "title": "HBS-Tool reference",
+      "summary": "An offline-first, strictly read-only configuration-security review platform for enterprise servers. HBS scans server hardening configs against a tested ruleset, produces a sealed report with reproducible evidence, and never modifies a single file - the audit always stays on the audit's side of the line.",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "text": "An offline-first, strictly read-only configuration-security review platform for enterprise servers. HBS scans server hardening configs against a tested ruleset, produces a sealed report with reproducible evidence, and never modifies a single file - the audit always stays on the audit's side of the line."
+        },
+        {
+          "type": "heading",
+          "text": "What it is"
+        },
+        {
+          "type": "paragraph",
+          "text": "HBS answers the classic enterprise question - \"is this server actually hardened, and can you prove it?\" - without agents, network write access or config drift risk. Run it offline, from a USB stick, on an airgapped machine, or in a pipeline; it always produces the same deterministic, tamper-sealed report."
+        },
+        {
+          "type": "heading",
+          "text": "What it does"
+        },
+        {
+          "type": "bullets",
+          "items": [
+            "Read-only scans - every check opens configurations in read mode; the tool has no write、patch or \"fix it for you\" path at all.",
+            "Rule catalog - major hardening domains including SSH, users and authentication, network stack, filesystem perms, kernel runtime, logging and package state.",
+            "Sealed reports - outputs produce a signed evidence chain: file hash, rule, matched evidence, verdict, and RL-bounded suggestions you can hand to an auditor.",
+            "Reproducible - the same config and rule set always produce the same report, enabling regression detection between two snapshots.",
+            "EDR compatibility - tested against common EDR/AV builds so scanning a production host does not detonate security tooling."
+          ]
+        },
+        {
+          "type": "heading",
+          "text": "Getting started"
+        },
+        {
+          "type": "steps",
+          "items": [
+            "Download a release or build from source; one binary, no runtime deps.",
+            "Point HBS at the server root (or mount the target filesystem read-only in Docker for testing).",
+            "Run a scan - fully offline, no callers, no alerts; evidence is pasted in the plain human-readable output plus a machine JSON.",
+            "Re-run later and diff the two reports to identify drift."
+          ]
+        },
+        {
+          "type": "heading",
+          "text": "Where the detail lives"
+        },
+        {
+          "type": "paragraph",
+          "text": "Sidebar pages include the extraction reference for every scanner module (SSH, user auth, network, systemd, filesystem, kernel), per-domain rule testcases, the report format and the validation engine that enforces evidence-chain consistency, plus an EDR compatibility matrix collected from real deployments."
+        },
+        {
+          "type": "heading",
+          "text": "Links"
+        },
+        {
+          "type": "bullets",
+          "items": [
+            "Source: github.com/PotenFYR-Studios/HBS-Tool (https://github.com/PotenFYR-Studios/HBS-Tool)",
+            "Releases: github.com/PotenFYR-Studios/HBS-Tool/releases (https://github.com/PotenFYR-Studios/HBS-Tool/releases)"
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "security-edr-compatibility",
+      "title": "Endpoint security:",
+      "summary": "HBS next to EDR, XDR, antivirus and Defender For the team that maintains the allowlists. HBS is a security tool that reads its own host, so the interesting question is not \"is it malicious\" but \"what exactly does it touch, and which heuristics will fire\". This page answers both, then gives per-platform allowlisting recipes. Everything below was taken from the code, not from intent: extractor/src/ (the scanner), dashboard/ (the console) and scripts/ (the installers). If the code ever does more...",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "text": "HBS next to EDR, XDR, antivirus and Defender For the team that maintains the allowlists. HBS is a security tool that reads its own host, so the interesting question is not \"is it malicious\" but \"what exactly does it touch, and which heuristics will fire\". This page answers both, then gives per-platform allowlisting recipes. Everything below was taken from the code, not from intent: extractor/src/ (the scanner), dashboard/ (the console) and scripts/ (the installers). If the code ever does more than this page claims, that is a security bug - see SECURITY.md."
+        },
+        {
+          "type": "heading",
+          "text": "1."
+        },
+        {
+          "type": "paragraph",
+          "text": "What HBS is, in two sentences hbs-extractor runs on a host you own, collects read-only posture evidence, and writes one sealed, encrypted report file (or POSTs it to the dashboard you configure). The dashboard is a local web console - a Bun server on 127.0.0.1 by default, with a SQLite database - that stores and reviews those reports."
+        },
+        {
+          "type": "heading",
+          "text": "2."
+        },
+        {
+          "type": "paragraph",
+          "text": "Verified behaviour (and why an engine may still flag it)"
+        },
+        {
+          "type": "table",
+          "columns": [
+            "Component",
+            "What it actually does",
+            "Detector that may fire"
+          ],
+          "rows": [
+            [
+              "hbs-extractor",
+              "Spawns standard read-only system tools through one helper (evidence.rs): stdin closed, stdout captured, stderr discarded, hard timeout, CREATE_NO_WINDOW on Windows",
+              "\"Unsigned binary spawning system utilities\" (behavioural/ML)"
+            ],
+            [
+              "hbs-extractor",
+              "Reads files, /proc, /sys, the Windows registry (read-only APIs)",
+              "Low risk; file-read volume can look like staging"
+            ],
+            [
+              "hbs-extractor",
+              "Enumerates local accounts and services (NetAPI, SCM query)",
+              "\"Account enumeration\" heuristics"
+            ],
+            [
+              "hbs-extractor",
+              "Calls OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY) to report whether it is elevated - it never opens another process",
+              "Usually none; it is a self-query"
+            ],
+            [
+              "hbs-extractor",
+              "Writes exactly one file: the report envelope (std::fs::write) at the path you pass",
+              "None"
+            ],
+            [
+              "hbs-extractor",
+              "Network: a single HTTPS POST of the sealed report to your dashboard URL (push.rs, ureq). No listener, no port scan, no DNS beaconing, no telemetry",
+              "\"Outbound POST from a tool\" - expected"
+            ],
+            [
+              "Dashboard (dashboard/server)",
+              "Bun HTTP server, SQLite, files under the data root; no shell execution",
+              "None typical"
+            ],
+            [
+              "Installer",
+              "Writes app/data files, a user service (systemd user unit hbs / launchd net.hbs.dashboard) or a Startup shortcut, an HKCU \"Apps & features\" entry, and a CLI on PATH",
+              "\"Persistence\" heuristics - see §3"
+            ],
+            [
+              "Tray helper (Windows)",
+              "PowerShell + WinForms notification icon",
+              "Script-based tray apps are scored higher by some engines; the desktop app replaces it"
+            ],
+            [
+              "hbs-console (Tauri 2 app)",
+              "WebView2 host + tray icon; unsigned unless you sign the build",
+              "Windows SmartScreen warning on an unsigned installer"
+            ]
+          ]
+        },
+        {
+          "type": "heading",
+          "text": "3."
+        },
+        {
+          "type": "paragraph",
+          "text": "What HBS deliberately does not do These are design guarantees, each visible in code: - No process injection - no WriteProcessMemory, CreateRemoteThread, VirtualAllocEx, hooks, or thread hijacking."
+        },
+        {
+          "type": "bullets",
+          "items": [
+            "No credential access - nothing reads LSASS, browser stores, keyrings, or DPAPI blobs. Passwords that exist are the console's own administrator hashes.",
+            "No packet capture - the network review parses configuration files you upload; the extractor opens no raw sockets.",
+            "No kernel components - no driver, no filter, no SELinux policy module.",
+            "No exploit code and no remote command execution - the dashboard sends no commands back to hosts; ingest is one-way.",
+            "No self-update - updates are explicit (hbs update, git pull, or a new release), never silent.",
+            "No elevation - everything runs as your user. Checks that need more access report degraded, they do not try to escalate.",
+            "No obfuscation - no packers, no encrypted payloads, no string obfuscation (an unused obfuscation crate was removed for exactly this reason). Sources are public; release artifacts are reproducible by the CI workflow. Install-time footprint, for change-management records:"
+          ]
+        },
+        {
+          "type": "table",
+          "columns": [
+            "What",
+            "Where",
+            "Removed by"
+          ],
+          "rows": [
+            [
+              "Application files",
+              "<install>\\app, ~/.hbs/app",
+              "hbs uninstall, Settings > Apps"
+            ],
+            [
+              "Data (database, reports, keys)",
+              "<install>\\data, ~/.hbs/data",
+              "only --purge / -Purge"
+            ],
+            [
+              "Start-at-login",
+              "Startup shortcut (Windows) or systemd user unit / launchd agent",
+              "hbs autostart off, uninstall"
+            ],
+            [
+              "Uninstall entry",
+              "HKCU\\...\\Uninstall\\HBSConsole",
+              "uninstall"
+            ],
+            [
+              "CLI on PATH",
+              "user PATH entry, ~/.local/bin/hbs",
+              "uninstall"
+            ]
+          ]
+        },
+        {
+          "type": "heading",
+          "text": "4."
+        },
+        {
+          "type": "paragraph",
+          "text": "Allowlisting Prefer hash indicators over broad path exclusions, and exclude the install dir - never a whole drive or the system directories."
+        },
+        {
+          "type": "heading",
+          "text": "Windows Defender / Microsoft Defender for Endpoint",
+          "level": 3
+        },
+        {
+          "type": "code",
+          "language": "powershell",
+          "text": "# Path exclusions (run as administrator)\n\n- pin to the two directories HBS uses\nAdd-MpPreference -ExclusionPath \"$env:LOCALAPPDATA\\HBS\"\nAdd-MpPreference -ExclusionPath \"$env:LOCALAPPDATA\\HBS\\data\"\n\n# optional: report staging\n\n# If you scan on demand, keep the real-time exclusion narrow and verify it:\nGet-MpPreference | Select-Object -ExpandProperty ExclusionPath"
+        },
+        {
+          "type": "bullets",
+          "items": [
+            "Intune / Defender for Endpoint: create a custom indicator of type Allow on the hbs-extractor.exe file hash (SHA-256 from SHA256SUMS), which is scoped to your tenant and audit-logged.",
+            "ASR rules (Block executable files from running unless they meet a prevalence, age, or trusted list criterion) will flag the freshly built binary; the hash allowance above is the correct fix, not disabling the rule.",
+            "SmartScreen on the optional NSIS installer: sign the bundle (signtool) in your own release pipeline, or install per-user and confirm once."
+          ]
+        },
+        {
+          "type": "heading",
+          "text": "CrowdStrike Falcon, SentinelOne, Cortex",
+          "level": 3
+        },
+        {
+          "type": "paragraph",
+          "text": "XDR, Sophos, Trellix Create an allowlist entry keyed on the SHA-256 of hbs-extractor.exe / hbs-console (and, if your console supports it, the publisher for signed builds). Expect an ML \"suspicious\" verdict on first execution of an unsigned build that enumerates services and spawns netstat; the file hash is what turns that into a stable allowance. Report the false positive upstream as well - it improves the vendor's model for every scanner author."
+        },
+        {
+          "type": "heading",
+          "text": "macOS",
+          "level": 3
+        },
+        {
+          "type": "code",
+          "language": "bash",
+          "text": "xattr -dr com.apple.quarantine \"/Applications/HBS Console.app\"\n\n# unsigned release"
+        },
+        {
+          "type": "paragraph",
+          "text": "Release builds are ad-hoc signed. For fleets, notarise your own build (codesign + notarytool) and distribute that. The extractor is a plain command-line binary - no entitlements, no com.apple.security.* requests."
+        },
+        {
+          "type": "heading",
+          "text": "Linux",
+          "level": 3
+        },
+        {
+          "type": "paragraph",
+          "text": "The extractor needs read access to /etc, /proc, /sys and package metadata. It runs unprivileged; several checks report degraded without root. No capabilities, setuid bits, or SELinux types are required: - SELinux: no module needed; if you confine services with semanage, give the unit unconfined_service_t or a policy that allows read on /etc, /proc."
+        },
+        {
+          "type": "bullets",
+          "items": [
+            "AppArmor: no profile ships; a complain profile is enough to observe."
+          ]
+        },
+        {
+          "type": "heading",
+          "text": "5."
+        },
+        {
+          "type": "paragraph",
+          "text": "Verify what you are allowing Every release publishes SHA256SUMS plus a manifest.json that lists each artifact and its digest:"
+        },
+        {
+          "type": "code",
+          "language": "bash",
+          "text": "sha256sum --check SHA256SUMS\n# or, per artifact\nsha256sum hbs-extractor-linux-x86_64"
+        },
+        {
+          "type": "paragraph",
+          "text": "Use those digests as the allowlist key, and re-key on each release. The binaries are built by .github/workflows/release.yml from the tagged commit - the workflow file is the build recipe."
+        },
+        {
+          "type": "heading",
+          "text": "6."
+        },
+        {
+          "type": "paragraph",
+          "text": "Reporting a false positive or a behaviour gap Open an issue with: the product and version of your endpoint agent, the exact artifact (or digest) that was flagged, the verbatim detection name, and the event telemetry if you can share it. Behaviour that contradicts §3 is a security report - please use the private channel in SECURITY.md."
+        }
+      ]
     }
   ],
   "logo": "assets/logo.png"
