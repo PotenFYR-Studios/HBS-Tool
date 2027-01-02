@@ -1,0 +1,5 @@
+{
+  "$schema": "https://docs.potenfyr.in/github.schema.json",
+  "category": "Security & APIs",
+  "summary": "A read-only configuration review console for enterprise servers."
+}

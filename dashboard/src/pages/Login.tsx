@@ -70,7 +70,7 @@ export function Login({ onAuthed }: Props) {
           <div>
             <div className="flex items-center gap-2.5">
               <span className="flex h-9 w-9 items-center justify-center rounded-control bg-accent-soft text-accent">
-                <ShieldCheck size={20} aria-hidden />
+                <img alt="" src="/favicon.png" width="32" height="32" />
               </span>
               <span className="text-sm font-semibold tracking-tight">HBS Console</span>
             </div>
@@ -104,7 +104,7 @@ export function Login({ onAuthed }: Props) {
         <main className="p-6 sm:p-8">
           <div className="mb-6 flex items-center gap-2.5 lg:hidden">
             <span className="flex h-8 w-8 items-center justify-center rounded-control bg-accent-soft text-accent">
-              <ShieldCheck size={18} aria-hidden />
+              <img alt="" src="/favicon.png" width="32" height="32" />
             </span>
             <span className="text-sm font-semibold tracking-tight">HBS Console</span>
           </div>

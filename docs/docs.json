@@ -1,0 +1,407 @@
+{
+  "$schema": "https://docs.potenfyr.in/docs.schema.json",
+  "category": "Security & APIs",
+  "pages": [
+    {
+      "slug": "overview",
+      "title": "HBS-Tool",
+      "summary": "A read-only configuration review console for enterprise servers.",
+      "blocks": [
+        {
+          "type": "heading",
+          "text": "Architecture"
+        },
+        {
+          "type": "architecture",
+          "stages": [
+            "Configuration files",
+            "Offline extractor",
+            "Dashboard report"
+          ]
+        },
+        {
+          "type": "source",
+          "path": "extractor/src/main.rs",
+          "text": "Explore the implementation"
+        },
+        {
+          "type": "heading",
+          "text": "Configuration"
+        },
+        {
+          "type": "table",
+          "columns": [
+            "Setting",
+            "Purpose"
+          ],
+          "rows": [
+            [
+              "HBS_DATA_ROOT",
+              "Select the directory used for local state."
+            ],
+            [
+              "HBS_CONFIG_FILE",
+              "Override the hosting configuration path."
+            ]
+          ]
+        },
+        {
+          "type": "code",
+          "language": "bash",
+          "text": "HBS_DATA_ROOT=./data"
+        },
+        {
+          "type": "source",
+          "path": "dashboard/server/config-store.ts",
+          "text": "Configuration reference"
+        },
+        {
+          "type": "heading",
+          "text": "Verification"
+        },
+        {
+          "type": "details",
+          "title": "How do I check the result?",
+          "text": "Review a sample configuration first. Compare a reported finding against the source file and keep the encrypted settings and key out of shared reports."
+        },
+        {
+          "type": "heading",
+          "text": "Workflows"
+        },
+        {
+          "type": "source",
+          "path": ".github/workflows/release.yml",
+          "text": "release"
+        },
+        {
+          "type": "source",
+          "path": ".github/workflows/validate.yml",
+          "text": "validate"
+        }
+      ]
+    },
+    {
+      "slug": "operator-guide",
+      "title": "Review a report in the local console",
+      "summary": "Follow a first run, verify the result and diagnose a common failure in HBS-Tool.",
+      "blocks": [
+        {
+          "type": "heading",
+          "text": "Before you start"
+        },
+        {
+          "type": "paragraph",
+          "text": "Run the following commands from the project root to build the dashboard and start its server. Complete initial account setup on the local host."
+        },
+        {
+          "type": "heading",
+          "text": "First run"
+        },
+        {
+          "type": "paragraph",
+          "text": "Create an isolated test campaign. Import an approved sample report through the console and confirm the host, collection time and campaign are correct before reviewing findings."
+        },
+        {
+          "type": "code",
+          "language": "bash",
+          "text": "cd dashboard\nbun install\nbun run build\nbun server/index.ts"
+        },
+        {
+          "type": "heading",
+          "text": "Check the result"
+        },
+        {
+          "type": "paragraph",
+          "text": "Open a finding, compare its supporting evidence with the configuration it describes and record the resolution owner. Keep report exports and local state in access-controlled storage."
+        },
+        {
+          "type": "details",
+          "title": "An expected comparison is missing",
+          "text": "Check campaign membership, report timestamps and host identity. Verify that both reports are available before interpreting a missing previous result as a resolved issue."
+        },
+        {
+          "type": "source",
+          "path": "dashboard/server/config-store.ts",
+          "text": "Configuration reference"
+        }
+      ]
+    },
+    {
+      "slug": "system-design",
+      "title": "Architecture and settings",
+      "summary": "Trace HBS-Tool through its implementation and identify the settings that change the result.",
+      "blocks": [
+        {
+          "type": "heading",
+          "text": "How the parts fit together"
+        },
+        {
+          "type": "architecture",
+          "stages": [
+            "Report intake",
+            "Campaign association",
+            "Finding review",
+            "Follow-up report"
+          ]
+        },
+        {
+          "type": "paragraph",
+          "text": "The extractor produces a report. The dashboard's report handlers process it in campaign context. A later report can be compared with a previous report to review change over time. Hosting settings are stored independently of the assessment data."
+        },
+        {
+          "type": "heading",
+          "text": "Settings and behavior"
+        },
+        {
+          "type": "table",
+          "columns": [
+            "Control",
+            "What to check"
+          ],
+          "rows": [
+            [
+              "HBS_DATA_ROOT",
+              "Location for local server data."
+            ],
+            [
+              "HBS_DB_PATH",
+              "Explicit database path, also used when resolving a data directory."
+            ],
+            [
+              "HBS_CONFIG_FILE",
+              "Optional override for the hosting configuration file."
+            ],
+            [
+              "data/hbs.env",
+              "Launcher settings needed before the server starts."
+            ],
+            [
+              "data/hbs.config",
+              "Server-managed settings. Use the supported interface rather than editing the sealed file."
+            ]
+          ]
+        },
+        {
+          "type": "heading",
+          "text": "Implementation map"
+        },
+        {
+          "type": "source",
+          "text": "Console startup",
+          "path": "dashboard/server/index.ts"
+        },
+        {
+          "type": "source",
+          "text": "Campaign management",
+          "path": "dashboard/server/campaigns.ts"
+        },
+        {
+          "type": "source",
+          "text": "Report intake",
+          "path": "dashboard/server/reports.ts"
+        },
+        {
+          "type": "source",
+          "text": "Hosting settings persistence",
+          "path": "dashboard/server/config-store.ts"
+        }
+      ]
+    },
+    {
+      "slug": "delivery-guide",
+      "title": "Tests and delivery",
+      "summary": "Run local checks and understand how changes to HBS-Tool reach users.",
+      "blocks": [
+        {
+          "type": "heading",
+          "text": "Local checks"
+        },
+        {
+          "type": "paragraph",
+          "text": "Run from the repository root in a clean checkout with the project toolchain installed."
+        },
+        {
+          "type": "code",
+          "language": "bash",
+          "text": "cd dashboard\nbun run test"
+        },
+        {
+          "type": "paragraph",
+          "text": "Review report comparison and configuration persistence tests. Run the matching CI checks for the extractor, dashboard, agent or desktop component that changed."
+        },
+        {
+          "type": "source",
+          "text": "Inspect the check or its implementation",
+          "path": "dashboard/server/reports_previous.test.ts"
+        },
+        {
+          "type": "heading",
+          "text": "Automation triggers"
+        },
+        {
+          "type": "paragraph",
+          "text": "The release workflow follows a successful validation run on main or a manual request. Review the extractor, agent, dashboard and desktop jobs for the changed component. Existing release assets can be replaced."
+        },
+        {
+          "type": "source",
+          "text": "release",
+          "path": ".github/workflows/release.yml"
+        },
+        {
+          "type": "paragraph",
+          "text": "Triggered by workflow run (workflows validate / types completed) · workflow dispatch."
+        },
+        {
+          "type": "table",
+          "columns": [
+            "Job",
+            "Requires",
+            "Selected steps or reusable workflow"
+          ],
+          "rows": [
+            [
+              "build",
+              "No prerequisite job",
+              "Build release (Linux musl) / Build release (Windows, static CRT) / Package binary"
+            ],
+            [
+              "server-bundle",
+              "No prerequisite job",
+              "Build the SPA + embedded asset bundle / Compile the standalone server / Package (gzip; installers decompress natively)"
+            ],
+            [
+              "dashboard-bundle",
+              "No prerequisite job",
+              "Package dist"
+            ],
+            [
+              "desktop-bundles",
+              "No prerequisite job",
+              "Add the second macOS target (universal build) / Build the desktop app bundles / Collect bundles"
+            ],
+            [
+              "release",
+              "build, server-bundle, dashboard-bundle, desktop-bundles",
+              "Determine version and changelog / Checksums and manifest / Create or update the release"
+            ]
+          ]
+        },
+        {
+          "type": "source",
+          "text": "validate",
+          "path": ".github/workflows/validate.yml"
+        },
+        {
+          "type": "paragraph",
+          "text": "Triggered by push (branches main) · pull request · workflow dispatch."
+        },
+        {
+          "type": "table",
+          "columns": [
+            "Job",
+            "Requires",
+            "Selected steps or reusable workflow"
+          ],
+          "rows": [
+            [
+              "changes",
+              "No prerequisite job",
+              "detect changed paths"
+            ],
+            [
+              "checks",
+              "changes",
+              "lints (fmt + clippy)"
+            ],
+            [
+              "windows",
+              "changes",
+              "Smoke scan (read-only, sealed report)"
+            ],
+            [
+              "linux",
+              "changes",
+              "Install Rust (rustup, stable, minimal profile)"
+            ],
+            [
+              "dashboard",
+              "changes",
+              "Test, typecheck and build the dashboard"
+            ],
+            [
+              "agent",
+              "changes",
+              "Install Rust (rustup, stable, minimal profile) / Cross compiler for windows-gnu / Smoke run (one snapshot, no service install)"
+            ],
+            [
+              "desktop",
+              "changes",
+              "cargo check (shell) / validate tauri.conf.json and icons / shell/CLI script syntax"
+            ],
+            [
+              "summary",
+              "checks, windows, linux, dashboard, desktop, agent",
+              "Aggregate results (lints excluded - informational)"
+            ]
+          ]
+        },
+        {
+          "type": "heading",
+          "text": "Inspect a run"
+        },
+        {
+          "type": "steps",
+          "items": [
+            "Open Actions and match the branch and commit to the change you are checking.",
+            "Inspect the first failed job and its prerequisites. A skipped job may have a branch filter or a failed dependency.",
+            "For published artifacts, compare the revision and filename with the release or deployment record before distributing it."
+          ]
+        },
+        {
+          "type": "link",
+          "text": "View workflow runs",
+          "href": "https://github.com/PotenFYR-Studios/HBS-Tool/actions"
+        },
+        {
+          "type": "link",
+          "text": "Browse release history",
+          "href": "https://github.com/PotenFYR-Studios/HBS-Tool/releases"
+        }
+      ]
+    },
+    {
+      "slug": "walkthrough",
+      "title": "HBS-Tool walkthrough",
+      "summary": "Review the dashboard metrics and open the campaign workspace. The console runs locally with sample data.",
+      "blocks": [
+        {
+          "type": "heading",
+          "text": "Overview"
+        },
+        {
+          "type": "paragraph",
+          "text": "The overview summarizes campaigns, coverage and findings for the selected scope. The sample contains 42 scanned hosts."
+        },
+        {
+          "type": "image",
+          "src": "assets/preview.png",
+          "alt": "HBS-Tool · Overview"
+        },
+        {
+          "type": "heading",
+          "text": "Campaigns"
+        },
+        {
+          "type": "paragraph",
+          "text": "Campaigns group related locations and reports. Open the workspace to review existing engagements or start a new one."
+        },
+        {
+          "type": "image",
+          "src": "assets/detail.png",
+          "alt": "HBS-Tool · Campaigns"
+        }
+      ]
+    }
+  ],
+  "logo": "assets/logo.png"
+}

@@ -8,7 +8,6 @@ import {
   EyeOff,
   Lock,
   PartyPopper,
-  ShieldCheck,
   User,
 } from "lucide-react";
 import { api, ApiError } from "../api";
@@ -94,7 +93,7 @@ export function Setup({ onAuthed }: Props) {
       <div className="w-full max-w-xl rounded-panel border border-hairline bg-surface p-6 shadow-overlay sm:p-8">
         <div className="flex items-center gap-2.5">
           <span className="flex h-9 w-9 items-center justify-center rounded-control bg-accent-soft text-accent">
-            <ShieldCheck size={20} aria-hidden />
+            <img alt="" src="/favicon.png" width="32" height="32" />
           </span>
           <div>
             <p className="text-2xs font-semibold uppercase tracking-wide text-ink-subtle">HBS Console</p>

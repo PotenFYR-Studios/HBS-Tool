@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/assets/logo.png" width="88" height="88" alt="HBS-Tool logo"></p>
+
 <div align="center">
 
 <img src="https://capsule-render.vercel.app/api?type=waving&color=0:8b5cf6,50:ec4899,100:f97316&height=220&section=header&text=hbs-tool&fontSize=52&fontColor=ffffff&fontAlignY=34&desc=Sealed%20reports%20%C2%B7%20Read-only%20scans%20%C2%B7%20368%20hardening%20testcases&descSize=18&descAlignY=55&animation=twinkling" width="100%" alt="hbs-tool banner"/>
@@ -22,6 +24,16 @@
 </div>
 
 ---
+
+<!-- walkthrough -->
+## Visual walkthrough
+
+Review the dashboard metrics and open the campaign workspace. The console runs locally with sample data.
+
+[![Overview followed by campaigns](docs/assets/walkthrough.gif)](https://docs.potenfyr.in/repo/hbs-tool/)
+
+[1. Overview](docs/assets/preview.png) · [2. Campaigns](docs/assets/detail.png) · [Open documentation](https://docs.potenfyr.in/repo/hbs-tool/)
+<!-- /walkthrough -->
 
 ## Why HBS
 

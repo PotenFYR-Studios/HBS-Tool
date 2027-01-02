@@ -9,7 +9,6 @@ import {
   PanelLeft,
   RefreshCw,
   Search,
-  ShieldCheck,
   Sun,
   X,
 } from "lucide-react";
@@ -164,7 +163,7 @@ export function Layout({
       >
         <div className={cn("flex h-14 items-center gap-2.5 border-b border-hairline px-3", collapsed && "md:justify-center md:px-0")}>
           <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-control bg-accent-soft text-accent">
-            <ShieldCheck size={18} aria-hidden />
+            <img alt="" src="/favicon.png" width="32" height="32" />
           </span>
           {!collapsed ? (
             <span className="min-w-0">
